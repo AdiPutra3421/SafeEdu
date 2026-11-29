@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../models/report_model.dart';
@@ -724,6 +725,9 @@ class _ReportScreenState extends State<ReportScreen> {
               const SizedBox(height: 6),
               TextFormField(
                 controller: _titleController,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s]')),
+                ],
                 decoration: InputDecoration(
                   hintText: isFacility
                       ? 'Contoh: AC Meneteskan Air di Lab 302'
@@ -828,6 +832,9 @@ class _ReportScreenState extends State<ReportScreen> {
               const SizedBox(height: 6),
               TextFormField(
                 controller: _locationController,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s]')),
+                ],
                 decoration: const InputDecoration(
                   hintText: 'Contoh: Gedung B Lantai 2 Ruang Kelas 204',
                   hintStyle:
@@ -864,6 +871,9 @@ class _ReportScreenState extends State<ReportScreen> {
               TextFormField(
                 controller: _descController,
                 maxLines: 4,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s]')),
+                ],
                 decoration: const InputDecoration(
                   hintText:
                       'Jelaskan kronologi kejadian secara runtut tanda kerusakan atau pihak yang terlibat...',

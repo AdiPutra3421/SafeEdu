@@ -77,6 +77,7 @@
             <th>ID Tiket & Waktu</th>
             <th>Kategori & Jenis</th>
             <th>Judul Laporan & Kronologi</th>
+            <th>Foto Bukti</th>
             <th>Lokasi Insiden</th>
             <th>Pelapor (User)</th>
             <th>Tingkat Urgensi</th>
@@ -252,6 +253,20 @@
     })[character]);
   }
 
+  function openReportImage(url, title) {
+    document.getElementById('report-image-title').textContent = title || 'Pratinjau Foto Laporan';
+    const image = document.getElementById('report-image-large');
+    image.src = url;
+    image.alt = title || 'Foto laporan';
+    document.getElementById('reportImageModal').classList.add('active');
+  }
+
+  function closeReportImage(event) {
+    if (event && event.target !== event.currentTarget) return;
+    document.getElementById('reportImageModal').classList.remove('active');
+    document.getElementById('report-image-large').src = '';
+  }
+
   function reportAttachment(value) {
     if (typeof value !== 'string') return null;
 
@@ -264,20 +279,6 @@
         !segment || segment === '.' || segment === '..' || /[\/\\]/.test(segment)
       )) {
         return null;
-      }
-
-      function openReportImage(url, title) {
-        document.getElementById('report-image-title').textContent = title || 'Pratinjau Foto Laporan';
-        const image = document.getElementById('report-image-large');
-        image.src = url;
-        image.alt = title || 'Foto laporan';
-        document.getElementById('reportImageModal').classList.add('active');
-      }
-
-      function closeReportImage(event) {
-        if (event && event.target !== event.currentTarget) return;
-        document.getElementById('reportImageModal').classList.remove('active');
-        document.getElementById('report-image-large').src = '';
       }
 
       const url = `/api/gambar/${pathSegments.map(encodeURIComponent).join('/')}`;
@@ -452,7 +453,7 @@
     }
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding:30px; color: #94a3b8;">Tidak ada data laporan yang sesuai filter</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding:30px; color: #94a3b8;">Tidak ada data laporan yang sesuai filter</td></tr>`;
       return;
     }
 
@@ -477,19 +478,16 @@
         ? `${createdDate.toLocaleDateString('id-ID')} ${createdDate.toLocaleTimeString('id-ID', {hour: '2-digit', minute:'2-digit'})}`
         : (item.created_at || '-');
       const attachment = reportAttachment(item.file_bukti_url);
-      const attachmentMarkup = attachment
-        ? attachment.isImage
-          ? `<button type="button" data-report-image-url="${escapeHtml(attachment.url)}" data-report-image-title="${escapeHtml(judul)}" title="Lihat bukti foto" style="padding:0;border:0;background:none;cursor:zoom-in;">
-              <img src="${escapeHtml(attachment.url)}" alt="Bukti foto ${escapeHtml(judul)}" style="display:block;width:52px;height:52px;object-fit:cover;border-radius:6px;margin-top:6px;">
-            </button>`
-          : '<span style="display:block;margin-top:6px;font-size:.72rem;color:var(--text-muted);">Lampiran tersedia</span>'
-        : '';
+      const fotoTd = attachment && attachment.isImage
+        ? `<button type="button" data-report-image-url="${escapeHtml(attachment.url)}" data-report-image-title="${escapeHtml(judul)}" title="Lihat bukti foto" style="padding:0;border:0;background:none;cursor:zoom-in;"><img src="${escapeHtml(attachment.url)}" alt="Bukti foto ${escapeHtml(judul)}" style="display:block;width:48px;height:48px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0;"></button>`
+        : `<span style="color:#94a3b8;font-size:12px;">-</span>`;
 
       return `
         <tr>
           <td><strong>RPT-${escapeHtml(item.id)}</strong><br><span style="font-size:0.75rem; color:#94a3b8;">${formattedDate}</span></td>
           <td><span class="badge ${item.kategori?.jenis === 'fasilitas' ? 'badge-facility' : 'badge-ethics'}">${escapeHtml(type)}</span></td>
-          <td style="font-weight:600; color:var(--text-main);">${escapeHtml(judul)}${attachmentMarkup}</td>
+          <td style="font-weight:600; color:var(--text-main);">${escapeHtml(judul)}</td>
+          <td>${fotoTd}</td>
           <td style="font-size:0.85rem;">${escapeHtml(item.lokasi_kejadian || '-')}</td>
           <td>${item.is_anonim ? '<i>Anonim</i>' : escapeHtml(item.pelapor?.nama || 'User')}</td>
           <td>${urgencyBadge(item.urgency)}</td>
