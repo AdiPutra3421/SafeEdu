@@ -388,5 +388,9 @@
   }
 
   document.addEventListener('DOMContentLoaded', fetchTeknisi);
+
+  document.getElementById('namaInput').addEventListener('input', function() {
+    this.value = this.value.replace(/[^a-zA-Z0-9\s!():?,.\\/]/g, '');
+  });
 </script>
 @endsection

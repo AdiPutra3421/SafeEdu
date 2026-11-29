@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../models/task_model.dart';
 import '../services/api_config.dart';
@@ -145,6 +146,10 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: nameController,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                            RegExp(r'[a-zA-Z0-9\s!():?,./]')),
+                      ],
                       decoration: InputDecoration(
                         labelText: 'Nama Lengkap',
                         prefixIcon: const Icon(Icons.person_outline),

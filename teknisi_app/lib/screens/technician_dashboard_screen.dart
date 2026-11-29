@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
@@ -141,110 +142,6 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
     return 'Permintaan gagal. Silakan coba kembali.';
   }
 
-  String? _reportPhotoUrl(String? fileUrl) {
-    if (fileUrl == null || fileUrl.isEmpty) return null;
-    final uri = Uri.tryParse(fileUrl);
-    if (uri == null) return null;
-
-    final segments = List<String>.from(uri.pathSegments);
-    if (segments.isNotEmpty && segments.first == 'storage') {
-      segments.removeAt(0);
-    }
-    if (segments.length < 2 ||
-        segments.first != 'bukti' ||
-        segments.any((segment) =>
-            segment.isEmpty ||
-            segment == '.' ||
-            segment == '..' ||
-            segment.contains('/') ||
-            segment.contains(r'\'))) {
-      return null;
-    }
-
-    final extension = segments.last.split('.').last.toLowerCase();
-    if (!const {'jpg', 'jpeg', 'png'}.contains(extension)) return null;
-    final path = segments.map(Uri.encodeComponent).join('/');
-    return Uri.parse(ApiConfig.baseUrl)
-        .resolve('/api/gambar/$path')
-        .toString();
-  }
-
-  void _showReportPhoto(String imageUrl) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => Dialog(
-        child: Stack(
-          children: [
-            InteractiveViewer(
-              child: Image.network(
-                imageUrl,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) {
-                  debugPrint('Error loading report photo: $error');
-                  return const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text('Foto laporan tidak dapat dimuat.'),
-                  );
-                },
-              ),
-            ),
-            Positioned(
-              top: 4,
-              right: 4,
-              child: IconButton(
-                tooltip: 'Tutup foto',
-                onPressed: () => Navigator.pop(dialogContext),
-                icon: const Icon(Icons.close),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _reportPhotoPreview(PenugasanModel task) {
-    final imageUrl = _reportPhotoUrl(task.reportPhotoUrl);
-    if (imageUrl == null) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Foto Bukti dari Pelapor',
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-          ),
-          const SizedBox(height: 6),
-          InkWell(
-            onTap: () => _showReportPhoto(imageUrl),
-            borderRadius: BorderRadius.circular(10),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.network(
-                imageUrl,
-                width: 112,
-                height: 88,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  debugPrint('Error loading report photo thumbnail: $error');
-                  return Container(
-                    width: 112,
-                    height: 88,
-                    color: AppColors.subtle,
-                    alignment: Alignment.center,
-                    child: const Icon(Icons.broken_image_outlined),
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   int get countNew =>
       _tasks.where((t) => t.statusPenugasan == 'ditugaskan').length;
   int get countProcess =>
@@ -283,6 +180,8 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            final isSelesai = chosenStatus == 'selesai';
+
             return Container(
               padding: EdgeInsets.only(
                 top: 20,
@@ -299,6 +198,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Handle Bar
                     Center(
                       child: Container(
                         width: 44,
@@ -310,11 +210,14 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
+
+                    // Top Bar: ID Penugasan + Urgency + Close Button
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
+                        Row(
                           children: [
                             Text(
                               'ID Penugasan: ${task.idPenugasan}',
@@ -322,6 +225,12 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                                 color: AppColors.primary,
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13,
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
                             const Text(
@@ -330,8 +239,17 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.textMain,
+                              child: Text(
+                                'ID #${task.idPenugasan}',
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
+                            _urgencyChip(task.urgency),
                           ],
                         ),
                         IconButton(
@@ -347,6 +265,15 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                       color: AppColors.subtle,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
+                    const SizedBox(height: 8),
+
+                    // Title & Description Header
+                    const Text(
+                      'Konfirmasi Pengerjaan Tugas',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMain,
                       ),
                       child: Container(
                         padding: const EdgeInsets.all(12),
@@ -357,6 +284,35 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                               color: Colors.black.withValues(alpha: 0.06),
                               blurRadius: 10,
                               offset: const Offset(0, 3),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Perbarui status penanganan dan kirim bukti tindakan ke Portal Admin.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Task Info Card (matching report_screen style)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.canvas,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            task.judulLaporan,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                              color: AppColors.textMain,
                             ),
                           ],
                         ),
@@ -372,6 +328,19 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600,
                                         fontSize: 14),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              const Icon(Icons.location_on_outlined,
+                                  size: 15, color: AppColors.textMuted),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  task.lokasi,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textMuted,
                                   ),
                                 ),
                                 _urgencyChip(task.urgency),
@@ -389,19 +358,71 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                               Text(
                                 'Pesan Admin: "${task.catatanAdmin}"',
                                 style: const TextStyle(
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.person_outline,
+                                  size: 15, color: AppColors.textMuted),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  'Pelapor: ${task.pelapor}',
+                                  style: const TextStyle(
                                     fontSize: 12,
                                     fontStyle: FontStyle.italic,
                                     color: AppColors.secondaryMuted),
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
                               ),
+                            ]
                             ],
-                            _reportPhotoPreview(task),
+                          ),
+                          if (task.catatanAdmin != null &&
+                              task.catatanAdmin!.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                    color: const Color(0xFFBFDBFE)),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(Icons.info_outline,
+                                      size: 16, color: AppColors.primary),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Instruksi Admin: "${task.catatanAdmin}"',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 18),
+
+                    // Status Selector (Segmented matching report_screen)
                     const Text(
                       'Pilih Status Pengerjaan',
+                      'Pilih Status Pengerjaan *',
                       style:
                           TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                     ),
@@ -416,6 +437,64 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                             color: chosenStatus == 'diterima'
                                 ? AppColors.statusProcessText
                                 : AppColors.textMuted,
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      padding: const EdgeInsets.all(4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setModalState(
+                                  () => chosenStatus = 'diterima'),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 11),
+                                decoration: BoxDecoration(
+                                  color: !isSelesai
+                                      ? AppColors.primary
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                  boxShadow: !isSelesai
+                                      ? [
+                                          BoxShadow(
+                                            color: AppColors.primary
+                                                .withOpacity(0.25),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.handyman_rounded,
+                                      size: 16,
+                                      color: !isSelesai
+                                          ? Colors.white
+                                          : AppColors.textMuted,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Dalam Pengerjaan',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: !isSelesai
+                                            ? Colors.white
+                                            : AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                           label: const Text('Dalam Pengerjaan'),
                           selected: chosenStatus == 'diterima',
@@ -425,6 +504,55 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                             color: chosenStatus == 'diterima'
                                 ? AppColors.statusProcessText
                                 : AppColors.border,
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => setModalState(
+                                  () => chosenStatus = 'selesai'),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 11),
+                                decoration: BoxDecoration(
+                                  color: isSelesai
+                                      ? const Color(0xFF10B981)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                  boxShadow: isSelesai
+                                      ? [
+                                          BoxShadow(
+                                            color: const Color(0xFF10B981)
+                                                .withOpacity(0.25),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.check_circle_rounded,
+                                      size: 16,
+                                      color: isSelesai
+                                          ? Colors.white
+                                          : AppColors.textMuted,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Pekerjaan Selesai',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isSelesai
+                                            ? Colors.white
+                                            : AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -441,6 +569,34 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                               setModalState(() => chosenStatus = 'diterima');
                             }
                           },
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Catatan Lapangan / Tindakan Perbaikan
+                    const Text(
+                      'Catatan Lapangan & Tindakan Perbaikan *',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: notesController,
+                      maxLines: 3,
+                      decoration: InputDecoration(
+                        hintText:
+                            'Tuliskan tindakan yang diambil, suku cadang yang diganti, atau kendala lapangan...',
+                        hintStyle: const TextStyle(
+                            fontSize: 13, color: AppColors.textLight),
+                        filled: true,
+                        fillColor: AppColors.surface,
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide:
+                              const BorderSide(color: AppColors.border),
                         ),
                         ChoiceChip(
                           avatar: Icon(
@@ -474,11 +630,25 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                               setModalState(() => chosenStatus = 'selesai');
                             }
                           },
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide:
+                              const BorderSide(color: AppColors.border),
                         ),
                       ],
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                              color: AppColors.primary, width: 1.5),
+                        ),
+                      ),
                     ),
                     if (chosenStatus == 'selesai') ...[
                       const SizedBox(height: 16),
+
+                    // Foto Bukti Penyelesaian (Wajib saat status 'selesai')
+                    if (isSelesai) ...[
+                      const SizedBox(height: 18),
                       const Text(
                         'Foto Bukti Penyelesaian *',
                         style: TextStyle(
@@ -487,6 +657,8 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                       const SizedBox(height: 6),
                       OutlinedButton.icon(
                         onPressed: () async {
+                      InkWell(
+                        onTap: () async {
                           try {
                             final photo = await ImagePicker().pickImage(
                               source: ImageSource.gallery,
@@ -517,11 +689,77 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                         label: Text(proofPhoto == null
                             ? 'Pilih Foto'
                             : proofPhoto!.name),
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 14, horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                proofPhoto != null
+                                    ? Icons.attach_file_rounded
+                                    : Icons.cloud_upload_outlined,
+                                color: proofPhoto != null
+                                    ? AppColors.accentTeal
+                                    : AppColors.primary,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  proofPhoto != null
+                                      ? proofPhoto!.name
+                                      : 'Unggah foto bukti pekerjaan selesai',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: proofPhoto != null
+                                        ? AppColors.textMain
+                                        : AppColors.textMuted,
+                                    fontWeight: proofPhoto != null
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (proofPhoto != null) ...[
+                                const Icon(Icons.check_circle,
+                                    color: Color(0xFF10B981), size: 18),
+                                const SizedBox(width: 6),
+                                GestureDetector(
+                                  onTap: () {
+                                    setModalState(() {
+                                      proofPhoto = null;
+                                      proofPhotoBytes = null;
+                                    });
+                                  },
+                                  child: const Icon(Icons.close,
+                                      size: 18, color: AppColors.textMuted),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Wajib diisi untuk status selesai. Format JPG, JPEG, atau PNG; maksimal 5 MB.',
+                        style: TextStyle(
+                            fontSize: 11, color: AppColors.textMuted),
                       ),
                       if (proofPhoto != null && proofPhotoBytes != null) ...[
                         const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(14),
                           child: Image.memory(
                             proofPhotoBytes!,
                             height: 160,
@@ -540,6 +778,10 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                     const SizedBox(height: 6),
                     TextField(
                       controller: notesController,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                            RegExp(r'[a-zA-Z0-9\s!():?,./]')),
+                      ],
                       maxLines: 3,
                       decoration: const InputDecoration(
                         hintText:
@@ -548,7 +790,10 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                             TextStyle(fontSize: 13, color: AppColors.textLight),
                       ),
                     ),
+
                     const SizedBox(height: 24),
+
+                    // Submit Button with confirmation dialog
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
@@ -556,6 +801,18 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                         label: const Text('Kirim Konfirmasi ke Portal Admin'),
                         onPressed: () async {
                           if (chosenStatus == 'selesai' && proofPhoto == null) {
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isSelesai
+                              ? const Color(0xFF10B981)
+                              : AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          if (chosenStatus == 'selesai' &&
+                              proofPhoto == null) {
                             ScaffoldMessenger.of(this.context).showSnackBar(
                               const SnackBar(
                                 content: Text(
@@ -584,15 +841,76 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10)),
                                 content: Row(
+                          // Tampilkan Dialog Konfirmasi persis seperti laporan pelaporan user
+                          showDialog(
+                            context: context,
+                            builder: (dialogCtx) {
+                              return AlertDialog(
+                                title: Row(
                                   children: [
                                     const Icon(Icons.check_circle,
                                         color: Color(0xFF4ADE80), size: 18),
+                                    Icon(
+                                      chosenStatus == 'selesai'
+                                          ? Icons.check_circle_outline_rounded
+                                          : Icons.handyman_outlined,
+                                      color: AppColors.primary,
+                                    ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
                                         'Konfirmasi Penugasan #${task.idPenugasan} terkirim ke Admin!',
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w500),
+                                    const Text('Kirim Konfirmasi?'),
+                                  ],
+                                ),
+                                content: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Apakah data konfirmasi penugasan Anda sudah benar? Status pengerjaan dan bukti akan dikirimkan ke Admin SafeEdu.',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: AppColors.secondaryMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.subtle,
+                                        borderRadius:
+                                            BorderRadius.circular(8),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Penugasan: #${task.idPenugasan} - ${task.judulLaporan}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Status: ${chosenStatus == 'selesai' ? 'Pekerjaan Selesai' : 'Dalam Pengerjaan'}',
+                                            style: const TextStyle(
+                                                fontSize: 12),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Petugas: ${AuthService.instance.nama ?? 'Teknisi'}',
+                                            style: const TextStyle(
+                                                fontSize: 12),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
@@ -608,6 +926,86 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                               ),
                             );
                           }
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogCtx),
+                                    child: const Text('Periksa Kembali'),
+                                  ),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.primary,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    onPressed: () async {
+                                      Navigator.pop(dialogCtx);
+                                      Navigator.pop(ctx);
+
+                                      final success = await _updateTaskStatus(
+                                        task.idPenugasan,
+                                        chosenStatus,
+                                        notesController.text.trim(),
+                                        photo: proofPhoto,
+                                        photoBytes: proofPhotoBytes,
+                                      );
+
+                                      if (!mounted || !this.context.mounted) {
+                                        return;
+                                      }
+
+                                      if (success) {
+                                        ScaffoldMessenger.of(this.context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            backgroundColor:
+                                                AppColors.secondary,
+                                            behavior:
+                                                SnackBarBehavior.floating,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            content: Row(
+                                              children: [
+                                                const Icon(
+                                                    Icons.check_circle,
+                                                    color:
+                                                        Color(0xFF4ADE80),
+                                                    size: 18),
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: Text(
+                                                    'Konfirmasi Penugasan #${task.idPenugasan} terkirim ke Admin!',
+                                                    style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w500),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      } else {
+                                        ScaffoldMessenger.of(this.context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text(_lastStatusError ??
+                                                'Gagal mengirim konfirmasi.'),
+                                            backgroundColor:
+                                                AppColors.statusDangerText,
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: const Text('Kirim Sekarang'),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
                         },
                       ),
                     ),
@@ -669,7 +1067,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
     );
 
     if (confirmed == true && context.mounted) {
-      await AuthService.instance.logout();
+      AuthService.instance.logout();
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -957,6 +1355,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.14),
+                                  color: Colors.white.withOpacity(0.14),
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                                 child: const Icon(Icons.engineering_rounded,
@@ -1163,6 +1562,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
           color: bg,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: textColor.withValues(alpha: 0.2)),
+          border: Border.all(color: textColor.withOpacity(0.2)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1179,6 +1579,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                   ),
                 ),
                 Icon(icon, size: 18, color: textColor.withValues(alpha: 0.8)),
+                Icon(icon, size: 18, color: textColor.withOpacity(0.8)),
               ],
             ),
             const SizedBox(height: 4),
@@ -1250,6 +1651,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
       selectedColor: backgroundColor,
       side: BorderSide(
         color: isSelected ? color.withValues(alpha: 0.45) : AppColors.border,
+        color: isSelected ? color.withOpacity(0.45) : AppColors.border,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       onSelected: (selected) {
@@ -1287,6 +1689,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
         color: backgroundColor,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withValues(alpha: 0.22)),
+        border: Border.all(color: color.withOpacity(0.22)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1393,6 +1796,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: statusText.withValues(alpha: 0.2),
+                          color: statusText.withOpacity(0.2),
                         ),
                       ),
                       child: Row(
@@ -1465,7 +1869,6 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                 ),
               ],
             ),
-            _reportPhotoPreview(task),
 
             // Admin Disposed Notes
             if (task.catatanAdmin != null && task.catatanAdmin!.isNotEmpty) ...[
@@ -1580,6 +1983,92 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                             backgroundColor: success
                                 ? const Color(0xFF10B981)
                                 : AppColors.statusDangerText,
+                      onPressed: () {
+                        showDialog(
+                          context: context,
+                          builder: (dialogCtx) => AlertDialog(
+                            title: const Row(
+                              children: [
+                                Icon(Icons.assignment_turned_in_outlined,
+                                    color: AppColors.primary),
+                                SizedBox(width: 8),
+                                Text('Terima Tugas?'),
+                              ],
+                            ),
+                            content: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Apakah Anda yakin ingin menerima penugasan ini? Status pengerjaan akan berubah menjadi Dalam Pengerjaan.',
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.secondaryMuted),
+                                ),
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.subtle,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Tugas: #${task.idPenugasan} - ${task.judulLaporan}',
+                                        style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Lokasi: ${task.lokasi}',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dialogCtx),
+                                child: const Text('Batal'),
+                              ),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () async {
+                                  Navigator.pop(dialogCtx);
+                                  final success = await _updateTaskStatus(
+                                    task.idPenugasan,
+                                    'diterima',
+                                    'Teknisi telah menerima dan mengkonfirmasi tugas.',
+                                  );
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(success
+                                          ? 'Tugas dikonfirmasi! Status dikirim ke Admin.'
+                                          : _lastStatusError ??
+                                              'Gagal mengirim konfirmasi tugas.'),
+                                      backgroundColor: success
+                                          ? const Color(0xFF10B981)
+                                          : AppColors.statusDangerText,
+                                    ),
+                                  );
+                                },
+                                child: const Text('Ya, Terima Tugas'),
+                              ),
+                            ],
                           ),
                         );
                       },

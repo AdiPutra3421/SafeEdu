@@ -215,6 +215,13 @@
         </div>
       </div>
     `;
+
+    const reasonInput = document.getElementById('completion-rejection-reason');
+    if (reasonInput) {
+      reasonInput.addEventListener('input', function() {
+        this.value = this.value.replace(/[^a-zA-Z0-9\s!():?,.\/]/g, '');
+      });
+    }
   }
 
   function showToast(message) {

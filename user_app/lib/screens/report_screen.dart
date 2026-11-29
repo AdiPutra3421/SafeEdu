@@ -726,7 +726,7 @@ class _ReportScreenState extends State<ReportScreen> {
               TextFormField(
                 controller: _titleController,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s]')),
+                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s!():?,./]')),
                 ],
                 decoration: InputDecoration(
                   hintText: isFacility
@@ -833,7 +833,7 @@ class _ReportScreenState extends State<ReportScreen> {
               TextFormField(
                 controller: _locationController,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s]')),
+                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s!():?,./]')),
                 ],
                 decoration: const InputDecoration(
                   hintText: 'Contoh: Gedung B Lantai 2 Ruang Kelas 204',
@@ -872,7 +872,7 @@ class _ReportScreenState extends State<ReportScreen> {
                 controller: _descController,
                 maxLines: 4,
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s]')),
+                  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s!():?,./]')),
                 ],
                 decoration: const InputDecoration(
                   hintText:

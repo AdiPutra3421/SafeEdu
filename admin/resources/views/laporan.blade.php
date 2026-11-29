@@ -765,5 +765,11 @@
   }
 
   document.addEventListener('DOMContentLoaded', fetchLaporan);
+
+  ['adminNotesInput', 'rejectionReasonInput'].forEach(id => {
+    document.getElementById(id).addEventListener('input', function() {
+      this.value = this.value.replace(/[^a-zA-Z0-9\s!():?,.\\/]/g, '');
+    });
+  });
 </script>
 @endsection

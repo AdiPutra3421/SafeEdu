@@ -197,7 +197,7 @@
   }
 
   function cleanNewsTitle(value) {
-    return value.replace(/[^\p{L}\p{N}\s.,!?‘():\/-]/gu, '');
+    return value.replace(/[^a-zA-Z0-9\s!():?,.\\/]/g, '');
   }
 
   function sanitizeNewsTitle() {
@@ -355,6 +355,9 @@
   document.getElementById('content-title').addEventListener('input', updateContentQualityWarnings);
   document.getElementById('content-title').addEventListener('paste', handleNewsTitlePaste);
   document.getElementById('content-body').addEventListener('input', updateContentQualityWarnings);
+  document.getElementById('content-body').addEventListener('input', function() {
+    this.value = this.value.replace(/[^a-zA-Z0-9\s!():?,.\\/]/g, '');
+  });
   document.getElementById('content-type').addEventListener('change', updateContentQualityWarnings);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') closeContentImagePreview();
