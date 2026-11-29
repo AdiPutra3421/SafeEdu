@@ -209,6 +209,18 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="reportImageModal" onclick="closeReportImage(event)">
+  <div class="modal-dialog" style="width:min(900px, 90vw);">
+    <div class="modal-header">
+      <h3 id="report-image-title">Pratinjau Foto Laporan</h3>
+      <button type="button" class="close-btn" aria-label="Tutup pratinjau foto" onclick="closeReportImage()">&times;</button>
+    </div>
+    <div class="modal-body" style="text-align:center;">
+      <img id="report-image-large" src="" alt="" style="max-width:100%;max-height:75vh;object-fit:contain;border-radius:8px;">
+    </div>
+  </div>
+</div>
+
 <!-- Toast Notification -->
 <div class="toast-container" id="toastContainer"></div>
 @endsection
@@ -252,6 +264,20 @@
         !segment || segment === '.' || segment === '..' || /[\/\\]/.test(segment)
       )) {
         return null;
+      }
+
+      function openReportImage(url, title) {
+        document.getElementById('report-image-title').textContent = title || 'Pratinjau Foto Laporan';
+        const image = document.getElementById('report-image-large');
+        image.src = url;
+        image.alt = title || 'Foto laporan';
+        document.getElementById('reportImageModal').classList.add('active');
+      }
+
+      function closeReportImage(event) {
+        if (event && event.target !== event.currentTarget) return;
+        document.getElementById('reportImageModal').classList.remove('active');
+        document.getElementById('report-image-large').src = '';
       }
 
       const url = `/api/gambar/${pathSegments.map(encodeURIComponent).join('/')}`;
@@ -453,9 +479,9 @@
       const attachment = reportAttachment(item.file_bukti_url);
       const attachmentMarkup = attachment
         ? attachment.isImage
-          ? `<a href="${escapeHtml(attachment.url)}" target="_blank" rel="noopener" title="Lihat bukti foto">
+          ? `<button type="button" data-report-image-url="${escapeHtml(attachment.url)}" data-report-image-title="${escapeHtml(judul)}" title="Lihat bukti foto" style="padding:0;border:0;background:none;cursor:zoom-in;">
               <img src="${escapeHtml(attachment.url)}" alt="Bukti foto ${escapeHtml(judul)}" style="display:block;width:52px;height:52px;object-fit:cover;border-radius:6px;margin-top:6px;">
-            </a>`
+            </button>`
           : '<span style="display:block;margin-top:6px;font-size:.72rem;color:var(--text-muted);">Lampiran tersedia</span>'
         : '';
 
@@ -476,6 +502,13 @@
         </tr>
       `;
     }).join('');
+
+    tbody.querySelectorAll('[data-report-image-url]').forEach(button => {
+      button.addEventListener('click', () => openReportImage(
+        button.dataset.reportImageUrl,
+        button.dataset.reportImageTitle
+      ));
+    });
   }
 
   function showToast(message, isError = false) {
@@ -547,6 +580,9 @@
         preview.style.maxHeight = '280px';
         preview.style.objectFit = 'contain';
         preview.style.marginBottom = '8px';
+        preview.style.cursor = 'zoom-in';
+        preview.title = 'Klik untuk memperbesar foto';
+        preview.addEventListener('click', () => openReportImage(reportFile.url, item.judul));
         preview.onerror = () => preview.remove();
         attachment.replaceChildren(preview, link);
       } else {

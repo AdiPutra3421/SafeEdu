@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
 
 class AuthService {
@@ -13,6 +14,22 @@ class AuthService {
   String? role;
 
   bool get isLoggedIn => userId != null;
+
+  Future<void> restoreSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    userId = preferences.getInt('session.user_id');
+    nama = preferences.getString('session.nama');
+    email = preferences.getString('session.email');
+    role = preferences.getString('session.role');
+  }
+
+  Future<void> _saveSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setInt('session.user_id', userId!);
+    await preferences.setString('session.nama', nama ?? '');
+    await preferences.setString('session.email', email ?? '');
+    await preferences.setString('session.role', role ?? '');
+  }
 
   /// Panggil POST /api/auth/login, simpan session user jika berhasil.
   /// Mengembalikan pesan error jika gagal, null jika sukses.
@@ -41,6 +58,7 @@ class AuthService {
       nama = user['nama'];
       this.email = user['email'];
       role = user['role'];
+      await _saveSession();
       return null;
     } catch (e) {
       return 'Tidak dapat terhubung ke server. Periksa koneksi Anda.';
@@ -61,6 +79,7 @@ class AuthService {
           nama = user['nama'] ?? nama;
           email = user['email'] ?? email;
           role = user['role'] ?? role;
+          await _saveSession();
         }
       }
     } catch (_) {}
@@ -105,6 +124,7 @@ class AuthService {
       this.nama = user['nama'];
       this.email = user['email'];
       role = user['role'];
+      await _saveSession();
       return null;
     } catch (e) {
       return 'Tidak dapat terhubung ke server. Periksa koneksi Anda.';
@@ -159,13 +179,14 @@ class AuthService {
       this.nama = user['nama'] ?? this.nama;
       this.email = user['email'] ?? this.email;
       this.role = user['role'] ?? this.role;
+      await _saveSession();
       return null;
     } catch (e) {
       return 'Tidak dapat terhubung ke server. Periksa koneksi Anda.';
     }
   }
 
-  void logout() {
+  Future<void> logout() async {
     if (userId != null) {
       try {
         http.post(
@@ -175,6 +196,11 @@ class AuthService {
         );
       } catch (_) {}
     }
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove('session.user_id');
+    await preferences.remove('session.nama');
+    await preferences.remove('session.email');
+    await preferences.remove('session.role');
     userId = null;
     nama = null;
     email = null;

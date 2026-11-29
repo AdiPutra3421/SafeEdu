@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/technician_main_shell.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AuthService.instance.restoreSession();
   runApp(const SafeEduTechnicianApp());
 }
 
@@ -15,7 +19,9 @@ class SafeEduTechnicianApp extends StatelessWidget {
       title: 'SafeEdu Teknisi',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const LoginScreen(),
+      home: AuthService.instance.isLoggedIn
+          ? const TechnicianMainShell()
+          : const LoginScreen(),
     );
   }
 }

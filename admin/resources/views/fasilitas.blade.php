@@ -87,6 +87,18 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="facilityImageModal" onclick="closeFacilityImage(event)">
+  <div class="modal-dialog" style="width:min(900px, 90vw);">
+    <div class="modal-header">
+      <h3 id="facility-image-title">Pratinjau Foto Fasilitas</h3>
+      <button type="button" class="close-btn" aria-label="Tutup pratinjau foto" onclick="closeFacilityImage()">&times;</button>
+    </div>
+    <div class="modal-body" style="text-align:center;">
+      <img id="facility-image-large" src="" alt="" style="max-width:100%;max-height:75vh;object-fit:contain;border-radius:8px;">
+    </div>
+  </div>
+</div>
+
 <!-- Toast Notification -->
 <div class="toast-container" id="toastContainer"></div>
 @endsection
@@ -124,6 +136,43 @@
     setTimeout(() => toast.remove(), 3500);
   }
 
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[character]);
+  }
+
+  function facilityImageUrl(path) {
+    if (typeof path !== 'string') return null;
+    const segments = path.split('/');
+    if (segments[0] !== 'fasilitas') segments.unshift('fasilitas');
+    if (segments.some(segment =>
+      !segment || segment === '.' || segment === '..' || /[\\]/.test(segment)
+    )) return null;
+    return `/api/gambar/${segments.map(encodeURIComponent).join('/')}`;
+  }
+
+  function openFacilityImage(id) {
+    const facility = fasilitasData.find(item => Number(item.id) === Number(id));
+    const url = facility ? facilityImageUrl(facility.foto_fasilitas) : null;
+    if (!facility || !url) return;
+    document.getElementById('facility-image-title').textContent = facility.nama;
+    const image = document.getElementById('facility-image-large');
+    image.src = url;
+    image.alt = facility.nama;
+    document.getElementById('facilityImageModal').classList.add('active');
+  }
+
+  function closeFacilityImage(event) {
+    if (event && event.target !== event.currentTarget) return;
+    document.getElementById('facilityImageModal').classList.remove('active');
+    document.getElementById('facility-image-large').src = '';
+  }
+
   function renderTable() {
     const tbody = document.getElementById('fasilitas-table-body');
     if (fasilitasData.length === 0) {
@@ -132,8 +181,9 @@
     }
 
     tbody.innerHTML = fasilitasData.map(f => {
-      const imgHtml = f.foto_fasilitas 
-        ? `<img src="/storage/${f.foto_fasilitas}" style="width: 45px; height: 45px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0;" alt="Foto">`
+      const photoUrl = facilityImageUrl(f.foto_fasilitas);
+      const imgHtml = photoUrl
+        ? `<button type="button" data-facility-image-id="${Number(f.id)}" aria-label="Lihat foto ${escapeHtml(f.nama)}" style="padding:0;border:0;background:none;cursor:zoom-in;"><img src="${photoUrl}" style="width: 45px; height: 45px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0;" alt="Foto ${escapeHtml(f.nama)}"></button>`
         : `<span style="font-size: 0.75rem; color: #94a3b8; font-style: italic;">Tidak ada</span>`;
 
       return `
@@ -149,6 +199,12 @@
         </tr>
       `;
     }).join('');
+
+    tbody.querySelectorAll('[data-facility-image-id]').forEach(button => {
+      button.addEventListener('click', () =>
+        openFacilityImage(button.dataset.facilityImageId)
+      );
+    });
   }
 
   function openFasilitasModal(id = null) {

@@ -582,7 +582,7 @@ class _TechnicianProfileScreenState extends State<TechnicianProfileScreen> {
     );
 
     if (confirmed == true && mounted) {
-      AuthService.instance.logout();
+      await AuthService.instance.logout();
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (context) => const LoginScreen()),

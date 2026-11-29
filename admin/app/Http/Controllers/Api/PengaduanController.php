@@ -19,12 +19,41 @@ class PengaduanController extends Controller
      */
     public function index(Request $request)
     {
+        $validator = Validator::make($request->query(), [
+            'paginate' => 'sometimes|boolean',
+            'page' => 'sometimes|integer|min:1',
+            'per_page' => 'sometimes|integer|min:1|max:50',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
         $userId = $request->query('user_id');
 
         $query = Pengaduan::with(['kategori', 'fasilitas', 'pelapor', 'penugasans'])->orderBy('created_at', 'desc');
 
         if ($userId) {
             $query->where('user_id', $userId);
+        }
+
+        if ($request->boolean('paginate')) {
+            $reports = $query->paginate((int) $request->query('per_page', 10));
+
+            return response()->json([
+                'success' => true,
+                'data' => $reports->items(),
+                'pagination' => [
+                    'current_page' => $reports->currentPage(),
+                    'per_page' => $reports->perPage(),
+                    'total' => $reports->total(),
+                    'last_page' => $reports->lastPage(),
+                    'has_more' => $reports->hasMorePages(),
+                ],
+            ]);
         }
 
         return response()->json([

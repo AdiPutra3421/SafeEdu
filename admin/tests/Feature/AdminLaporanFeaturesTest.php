@@ -119,6 +119,59 @@ class AdminLaporanFeaturesTest extends TestCase
         }
     }
 
+    public function test_report_index_supports_pagination_for_mobile_history(): void
+    {
+        for ($index = 1; $index <= 12; $index++) {
+            Pengaduan::create([
+                'user_id' => $this->reporter->id,
+                'kategori_id' => $this->kategoriEtik->id,
+                'judul' => "Laporan Etik Siswa {$index}",
+                'deskripsi' => 'Kronologi yang jelas untuk laporan pelanggaran kode etik siswa.',
+                'lokasi_kejadian' => 'Gedung Sekolah Lantai Dua',
+                'status' => 'menunggu',
+            ]);
+        }
+
+        $this->getJson("/api/pengaduan?user_id={$this->reporter->id}&paginate=1&page=2&per_page=5")
+            ->assertOk()
+            ->assertJsonCount(5, 'data')
+            ->assertJsonPath('pagination.current_page', 2)
+            ->assertJsonPath('pagination.per_page', 5)
+            ->assertJsonPath('pagination.total', 12)
+            ->assertJsonPath('pagination.has_more', true);
+
+        $this->getJson("/api/pengaduan?user_id={$this->reporter->id}&paginate=1&page=3&per_page=5")
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('pagination.has_more', false);
+    }
+
+    public function test_technician_task_api_includes_the_reporters_uploaded_photo(): void
+    {
+        $report = Pengaduan::create([
+            'user_id' => $this->reporter->id,
+            'kategori_id' => $this->kategoriFasilitas->id,
+            'judul' => 'Laporan Kerusakan Fasilitas Kelas',
+            'deskripsi' => 'Kondisi fasilitas perlu diperiksa karena sudah tidak dapat digunakan.',
+            'lokasi_kejadian' => 'Ruang Kelas Gedung A',
+            'status' => 'diproses',
+            'file_bukti_url' => 'http://localhost:8000/storage/bukti/laporan-kelas.jpg',
+        ]);
+        Penugasan::create([
+            'pengaduan_id' => $report->id,
+            'teknisi_id' => $this->teknisiLapangan->id,
+            'admin_id' => $this->admin->id,
+            'status' => 'ditugaskan',
+        ]);
+
+        $this->getJson('/api/penugasan?teknisi_id='.$this->teknisiLapangan->id)
+            ->assertOk()
+            ->assertJsonPath(
+                'data.0.pengaduan.file_bukti_url',
+                'http://localhost:8000/storage/bukti/laporan-kelas.jpg'
+            );
+    }
+
     public function test_cannot_reject_already_completed_or_rejected_report(): void
     {
         $completedReport = Pengaduan::create([

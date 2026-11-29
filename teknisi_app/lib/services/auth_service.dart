@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
 
 class AuthService {
@@ -15,6 +16,24 @@ class AuthService {
   bool isOnDuty = true;
 
   bool get isLoggedIn => userId != null;
+
+  Future<void> restoreSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    userId = preferences.getInt('session.user_id');
+    nama = preferences.getString('session.nama');
+    email = preferences.getString('session.email');
+    role = preferences.getString('session.role');
+    bidang = preferences.getString('session.bidang');
+  }
+
+  Future<void> _saveSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setInt('session.user_id', userId!);
+    await preferences.setString('session.nama', nama ?? '');
+    await preferences.setString('session.email', email ?? '');
+    await preferences.setString('session.role', role ?? '');
+    await preferences.setString('session.bidang', bidang ?? '');
+  }
 
   /// Panggil POST /api/auth/login dengan role 'teknisi'
   Future<String?> login({
@@ -47,6 +66,7 @@ class AuthService {
       this.email = user['email'];
       role = user['role'];
       bidang = user['bidang'];
+      await _saveSession();
       return null;
     } catch (e) {
       return 'Tidak dapat terhubung ke server. Periksa koneksi Anda.';
@@ -69,6 +89,7 @@ class AuthService {
           email = user['email'] ?? email;
           role = user['role'] ?? role;
           bidang = user['bidang'] ?? bidang;
+          await _saveSession();
         }
       }
     } catch (_) {}
@@ -123,13 +144,14 @@ class AuthService {
       this.email = user['email'] ?? this.email;
       this.role = user['role'] ?? this.role;
       this.bidang = user['bidang'] ?? this.bidang;
+      await _saveSession();
       return null;
     } catch (e) {
       return 'Tidak dapat terhubung ke server. Periksa koneksi Anda.';
     }
   }
 
-  void logout() {
+  Future<void> logout() async {
     if (userId != null) {
       try {
         http.post(
@@ -139,6 +161,12 @@ class AuthService {
         );
       } catch (_) {}
     }
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove('session.user_id');
+    await preferences.remove('session.nama');
+    await preferences.remove('session.email');
+    await preferences.remove('session.role');
+    await preferences.remove('session.bidang');
     userId = null;
     nama = null;
     email = null;

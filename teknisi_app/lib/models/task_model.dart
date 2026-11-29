@@ -12,6 +12,7 @@ class PenugasanModel {
   final String lokasi;
   final String deskripsiLaporan;
   final String pelapor;
+  final String? reportPhotoUrl;
 
   // Extra fields from status_pengerjaan for UI mock
   String? keteranganTeknisi;
@@ -34,6 +35,7 @@ class PenugasanModel {
     required this.lokasi,
     required this.deskripsiLaporan,
     required this.pelapor,
+    this.reportPhotoUrl,
     this.keteranganTeknisi,
     this.tanggalUpdate,
     required this.tanggalPenugasan,
@@ -58,6 +60,7 @@ class PenugasanModel {
       pelapor: (pengaduan['pelapor'] != null)
           ? pengaduan['pelapor']['nama']
           : 'User',
+      reportPhotoUrl: pengaduan['file_bukti_url']?.toString(),
       keteranganTeknisi: logs.isNotEmpty ? logs.last['catatan_teknisi'] : null,
       tanggalUpdate: logs.isNotEmpty ? logs.last['created_at'] : null,
       tanggalPenugasan: json['created_at'] ?? '',

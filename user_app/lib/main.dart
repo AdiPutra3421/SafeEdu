@@ -10,7 +10,9 @@ import 'screens/auth/login_screen.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await AuthService.instance.restoreSession();
   runApp(const SafeEduUserApp());
 }
 
@@ -23,7 +25,9 @@ class SafeEduUserApp extends StatelessWidget {
       title: 'SafeEdu',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const LoginScreen(),
+      home: AuthService.instance.isLoggedIn
+          ? const MainNavigationShell()
+          : const LoginScreen(),
     );
   }
 }
@@ -40,6 +44,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   // Student reports state
   List<PengaduanModel> _reports = [];
+  int? _totalReports;
+  int _reportPage = 1;
+  bool _hasMoreReports = true;
+  bool _isLoadingMoreReports = false;
+  bool _isFetchingReports = false;
 
   @override
   void initState() {
@@ -47,30 +56,60 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     _fetchReports();
   }
 
-  Future<void> _fetchReports() async {
+  Future<void> _fetchReports({bool loadMore = false}) async {
     final userId = AuthService.instance.userId;
     if (userId == null) return;
+    if (_isFetchingReports ||
+        (loadMore && (_isLoadingMoreReports || !_hasMoreReports))) {
+      return;
+    }
+
+    final requestedPage = loadMore ? _reportPage + 1 : 1;
+    _isFetchingReports = true;
+    if (loadMore) {
+      setState(() => _isLoadingMoreReports = true);
+    }
+
     try {
-      // user_id dari hasil login (AuthService), bukan hardcoded
-      final res = await http
-          .get(Uri.parse('${ApiConfig.baseUrl}/api/pengaduan?user_id=$userId'));
-      if (res.statusCode == 200) {
+      final uri = Uri.parse('${ApiConfig.baseUrl}/api/pengaduan').replace(
+        queryParameters: {
+          'user_id': '$userId',
+          'paginate': '1',
+          'page': '$requestedPage',
+          'per_page': '10',
+        },
+      );
+      final res = await http.get(uri);
+      if (res.statusCode == 200 && mounted) {
         final data = json.decode(res.body);
         if (data['success'] == true) {
           final List<dynamic> list = data['data'];
           setState(() {
-            _reports =
+            final reports =
                 list.map((item) => PengaduanModel.fromMap(item)).toList();
+            if (loadMore) {
+              _reports = [..._reports, ...reports];
+            } else {
+              _reports = reports;
+            }
+            _reportPage = requestedPage;
+            _hasMoreReports = data['pagination']?['has_more'] == true;
+            _totalReports = data['pagination']?['total'] as int?;
           });
         }
       }
     } catch (e) {
-      print('Error fetching reports: $e');
+      debugPrint('Error fetching reports: $e');
+    } finally {
+      _isFetchingReports = false;
+      if (loadMore && mounted) {
+        setState(() => _isLoadingMoreReports = false);
+      }
     }
   }
 
   void _handleNewReport(PengaduanModel report) {
-    _fetchReports(); // Refresh from DB
+    _fetchReports();
     setState(() {
       _currentIndex = 2; // Auto switch to Profile / History tab
     });
@@ -90,7 +129,14 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         onReportSubmitted: _handleNewReport,
         existingReports: _reports,
       ),
-      ProfileScreen(userReports: _reports, onRefresh: _fetchReports),
+      ProfileScreen(
+        userReports: _reports,
+        totalReportCount: _totalReports,
+        onRefresh: () => _fetchReports(),
+        onLoadMore: () => _fetchReports(loadMore: true),
+        hasMoreReports: _hasMoreReports,
+        isLoadingMoreReports: _isLoadingMoreReports,
+      ),
     ];
 
     return Scaffold(

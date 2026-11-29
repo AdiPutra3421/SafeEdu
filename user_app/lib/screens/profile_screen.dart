@@ -8,9 +8,21 @@ import 'auth/login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final List<PengaduanModel> userReports;
+  final int? totalReportCount;
   final Future<void> Function()? onRefresh;
+  final Future<void> Function()? onLoadMore;
+  final bool hasMoreReports;
+  final bool isLoadingMoreReports;
 
-  const ProfileScreen({super.key, required this.userReports, this.onRefresh});
+  const ProfileScreen({
+    super.key,
+    required this.userReports,
+    this.totalReportCount,
+    this.onRefresh,
+    this.onLoadMore,
+    this.hasMoreReports = false,
+    this.isLoadingMoreReports = false,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -759,7 +771,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (confirmed == true && mounted) {
-      AuthService.instance.logout();
+      await AuthService.instance.logout();
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (context) => const LoginScreen()),
@@ -778,15 +790,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: RefreshIndicator(
         onRefresh: () async {
           await AuthService.instance.reloadProfile();
-          if (widget.onRefresh != null) {
-            await widget.onRefresh!();
-          }
-          if (mounted) {
-            setState(() {});
-          }
+          if (widget.onRefresh != null) await widget.onRefresh!();
+          if (mounted) setState(() {});
         },
         color: AppColors.primary,
-        child: _buildContent(context),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification.metrics.axis == Axis.vertical &&
+                notification.metrics.extentAfter < 300 &&
+                widget.hasMoreReports &&
+                !widget.isLoadingMoreReports) {
+              widget.onLoadMore?.call();
+            }
+            return false;
+          },
+          child: _buildContent(context),
+        ),
       ),
     );
   }
@@ -976,7 +995,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  '${widget.userReports.length} Laporan',
+                  '${widget.totalReportCount ?? widget.userReports.length} Laporan',
                   style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
@@ -1026,8 +1045,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               : ListView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: widget.userReports.length,
+                  itemCount: widget.userReports.length +
+                      (widget.hasMoreReports || widget.isLoadingMoreReports
+                          ? 1
+                          : 0),
                   itemBuilder: (context, index) {
+                    if (index == widget.userReports.length) {
+                      return Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Center(
+                          child: widget.isLoadingMoreReports
+                              ? const CircularProgressIndicator()
+                              : TextButton(
+                                  onPressed: widget.onLoadMore,
+                                  child: const Text('Muat laporan lainnya'),
+                                ),
+                        ),
+                      );
+                    }
                     final rep = widget.userReports[index];
                     final reportImageUrl = _reportImageUrl(rep.fileBuktiUrl);
 

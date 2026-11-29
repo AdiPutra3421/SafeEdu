@@ -16,16 +16,16 @@
 <main class="content-body">
   <div class="card">
     <div class="table-responsive">
-      <table class="data-table">
+      <table class="data-table" style="min-width:1200px;table-layout:fixed;">
         <thead>
           <tr>
-            <th>Gambar</th>
-            <th>Jenis</th>
-            <th>Judul</th>
-            <th>Isi Konten</th>
-            <th>Status</th>
-            <th>Diubah</th>
-            <th>Aksi</th>
+            <th style="width:90px;white-space:normal;">Gambar</th>
+            <th style="width:120px;white-space:normal;">Jenis</th>
+            <th style="width:230px;white-space:normal;">Judul</th>
+            <th style="width:410px;white-space:normal;">Isi Konten</th>
+            <th style="width:140px;white-space:normal;">Status</th>
+            <th style="width:110px;white-space:normal;">Diubah</th>
+            <th style="width:160px;white-space:normal;">Aksi</th>
           </tr>
         </thead>
         <tbody id="content-table-body"></tbody>
@@ -132,7 +132,7 @@
           }
         </td>
         <td><span class="badge ${item.tipe === 'berita' ? 'badge-facility' : 'badge-ethics'}">${item.tipe === 'berita' ? 'Berita' : 'Panduan'}</span></td>
-        <td style="font-weight:600;color:var(--text-main)">${escapeHtml(item.judul)}</td>
+        <td style="font-weight:600;color:var(--text-main);overflow-wrap:anywhere;">${escapeHtml(item.judul)}</td>
         <td style="font-size:.82rem;color:var(--text-muted);min-width:240px;max-width:420px;"><div style="white-space:pre-wrap;max-height:120px;overflow:auto;">${escapeHtml(item.isi)}</div></td>
         <td><span class="badge ${item.aktif ? 'badge-resolved' : 'badge-ethics'}">${item.aktif ? 'Tampil' : 'Disembunyikan'}</span></td>
         <td style="font-size:.8rem;color:var(--text-muted)">${new Date(item.updated_at).toLocaleDateString('id-ID')}</td>

@@ -58,6 +58,32 @@
   </div>
 </main>
 
+<div class="modal-overlay" id="confirmationDetailModal" onclick="closeConfirmationDetail(event)">
+  <div class="modal-dialog" style="max-width:720px;">
+    <div class="modal-header">
+      <div>
+        <h3 id="confirmation-detail-title">Detail Konfirmasi Teknisi</h3>
+        <p style="font-size:.78rem;color:var(--text-muted);margin-top:2px;">Tinjau laporan dan bukti pekerjaan sebelum memvalidasi.</p>
+      </div>
+      <button type="button" class="close-btn" aria-label="Tutup detail konfirmasi" onclick="closeConfirmationDetail()">&times;</button>
+    </div>
+    <div class="modal-body" id="confirmation-detail-body" style="max-height:65vh;overflow:auto;"></div>
+    <div class="modal-footer" id="confirmation-detail-actions"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="confirmationImageModal" onclick="closeConfirmationImage(event)">
+  <div class="modal-dialog" style="width:min(900px,90vw);">
+    <div class="modal-header">
+      <h3 id="confirmation-image-title">Pratinjau Foto</h3>
+      <button type="button" class="close-btn" aria-label="Tutup pratinjau foto" onclick="closeConfirmationImage()">&times;</button>
+    </div>
+    <div class="modal-body" style="text-align:center;">
+      <img id="confirmation-image-large" src="" alt="" style="max-width:100%;max-height:75vh;object-fit:contain;border-radius:8px;">
+    </div>
+  </div>
+</div>
+
 <!-- Toast Notification -->
 <div class="toast-container" id="toastContainer"></div>
 @endsection
@@ -66,6 +92,7 @@
 <script>
   let currentConfFilter = 'all';
   let confData = [];
+  let selectedConfirmationId = null;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, character => ({
@@ -86,6 +113,132 @@
       return null;
     }
     return `/api/gambar/${segments.map(encodeURIComponent).join('/')}`;
+  }
+
+  function reportPhotoUrl(value) {
+    if (typeof value !== 'string') return null;
+    try {
+      const fileUrl = new URL(value, window.location.origin);
+      if (!fileUrl.pathname.startsWith('/storage/bukti/')) return null;
+      const segments = fileUrl.pathname.slice('/storage/'.length).split('/').map(decodeURIComponent);
+      if (segments.length < 2 || segments.some(segment =>
+        !segment || segment === '.' || segment === '..' || /[\/\\]/.test(segment)
+      )) return null;
+      return `/api/gambar/${segments.map(encodeURIComponent).join('/')}`;
+    } catch {
+      return null;
+    }
+  }
+
+  function openConfirmationImage(url, title) {
+    document.getElementById('confirmation-image-title').textContent = title || 'Pratinjau Foto';
+    const image = document.getElementById('confirmation-image-large');
+    image.src = url;
+    image.alt = title || 'Foto bukti';
+    document.getElementById('confirmationImageModal').classList.add('active');
+  }
+
+  function closeConfirmationImage(event) {
+    if (event && event.target !== event.currentTarget) return;
+    document.getElementById('confirmationImageModal').classList.remove('active');
+    document.getElementById('confirmation-image-large').src = '';
+  }
+
+  function getLatestProofLog(item) {
+    const logs = item.log_pengerjaans || [];
+    return logs
+      .filter(log => typeof log.photo_proof === 'string' && log.photo_proof)
+      .sort((left, right) => {
+        const dateDifference =
+          Date.parse(right.created_at || '') - Date.parse(left.created_at || '');
+        return Number.isNaN(dateDifference) || dateDifference === 0
+          ? Number(right.id || 0) - Number(left.id || 0)
+          : dateDifference;
+      })[0] || null;
+  }
+
+  function openConfirmationDetail(confId) {
+    const item = confData.find(conf => Number(conf.id) === Number(confId));
+    if (!item) return;
+    selectedConfirmationId = Number(item.id);
+
+    const logs = item.log_pengerjaans || [];
+    const latestLog = logs.length ? logs[logs.length - 1] : null;
+    const latestProof = getLatestProofLog(item);
+    const reportImage = reportPhotoUrl(item.pengaduan?.file_bukti_url);
+    const completionImage = latestProof ? proofUrl(latestProof.photo_proof) : null;
+    const note = latestLog?.catatan_teknisi || item.catatan_admin || 'Belum ada catatan.';
+    const photoMarkup = [
+      reportImage
+        ? `<button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(reportImage)}" data-preview-title="Foto laporan user" style="padding:0;border:0;background:none;text-align:left;cursor:zoom-in;">
+            <span style="display:block;font-size:.78rem;font-weight:600;margin-bottom:6px;">Foto bukti dari user</span>
+            <img src="${escapeHtml(reportImage)}" alt="Foto bukti laporan user" style="width:160px;height:120px;object-fit:cover;border-radius:8px;">
+          </button>`
+        : '',
+      completionImage
+        ? `<button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(completionImage)}" data-preview-title="Foto bukti penyelesaian teknisi" style="padding:0;border:0;background:none;text-align:left;cursor:zoom-in;">
+            <span style="display:block;font-size:.78rem;font-weight:600;margin-bottom:6px;">Foto bukti penyelesaian teknisi</span>
+            <img src="${escapeHtml(completionImage)}" alt="Foto bukti pekerjaan teknisi" style="width:160px;height:120px;object-fit:cover;border-radius:8px;">
+          </button>`
+        : '<span style="font-size:.8rem;color:var(--text-muted);">Belum ada foto bukti penyelesaian teknisi.</span>'
+    ].join('');
+
+    document.getElementById('confirmation-detail-title').textContent =
+      `Tugas-${item.id} · RPT-${item.pengaduan_id}`;
+    document.getElementById('confirmation-detail-body').innerHTML = `
+      <div style="background:var(--bg-subtle);padding:16px;border-radius:var(--radius-md);">
+        <h4 style="font-size:1rem;margin-bottom:6px;">${escapeHtml(item.pengaduan?.judul || '-')}</h4>
+        <div style="font-size:.82rem;color:var(--text-muted);margin-bottom:10px;">${escapeHtml(item.pengaduan?.lokasi_kejadian || '-')}</div>
+        <p style="font-size:.84rem;white-space:pre-wrap;">${escapeHtml(item.pengaduan?.deskripsi || 'Tidak ada deskripsi.')}</p>
+        <div style="border-top:1px solid var(--border-color);margin-top:12px;padding-top:12px;">
+          <strong style="font-size:.78rem;">Catatan teknisi</strong>
+          <p style="font-size:.84rem;white-space:pre-wrap;margin-top:4px;">${escapeHtml(note)}</p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;">${photoMarkup}</div>
+      </div>
+    `;
+
+    const body = document.getElementById('confirmation-detail-body');
+    body.querySelectorAll('.confirmation-preview-button').forEach(button => {
+      button.addEventListener('click', () => openConfirmationImage(
+        button.dataset.previewUrl,
+        button.dataset.previewTitle
+      ));
+    });
+
+    const actions = document.getElementById('confirmation-detail-actions');
+    if (item.status === 'menunggu_konfirmasi') {
+      actions.innerHTML = `
+        <button type="button" class="btn btn-outline" onclick="closeConfirmationDetail()">Tutup</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" style="color:#b91c1c;border-color:#fca5a5;" onclick="showCompletionRejectForm()">Tolak Bukti</button>
+          <button type="button" class="btn btn-primary" onclick="handleApprove(${Number(item.id)})">Validasi & Tutup</button>
+        </div>
+      `;
+    } else {
+      actions.innerHTML = '<button type="button" class="btn btn-primary" onclick="closeConfirmationDetail()">Tutup</button>';
+    }
+    document.getElementById('confirmationDetailModal').classList.add('active');
+  }
+
+  function closeConfirmationDetail(event) {
+    if (event && event.target !== event.currentTarget) return;
+    document.getElementById('confirmationDetailModal').classList.remove('active');
+    selectedConfirmationId = null;
+  }
+
+  function showCompletionRejectForm() {
+    const actions = document.getElementById('confirmation-detail-actions');
+    actions.innerHTML = `
+      <div style="width:100%;">
+        <label class="form-label" for="completion-rejection-reason">Alasan penolakan bukti *</label>
+        <textarea id="completion-rejection-reason" class="form-control" rows="3" maxlength="1000" required placeholder="Jelaskan bagian yang harus diperbaiki teknisi."></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+          <button type="button" class="btn btn-outline" onclick="openConfirmationDetail(${selectedConfirmationId})">Batal</button>
+          <button type="button" class="btn btn-primary" style="background:#b91c1c;" onclick="handleRejectCompletion(${selectedConfirmationId})">Kirim Penolakan</button>
+        </div>
+      </div>
+    `;
   }
 
   function showToast(message) {
@@ -142,6 +295,7 @@
       }
 
       await fetchConfirmations();
+      closeConfirmationDetail();
       showToast('Pekerjaan berhasil divalidasi dan tiket ditutup.');
     } catch (error) {
       window.alert(error.message || 'Gagal menyetujui pekerjaan.');
@@ -149,10 +303,9 @@
   }
 
   async function handleRejectCompletion(confId) {
-    const reason = window.prompt('Jelaskan alasan bukti pekerjaan ditolak:');
-    if (reason === null) return;
-    if (!reason.trim()) {
-      window.alert('Alasan penolakan wajib diisi.');
+    const reason = document.getElementById('completion-rejection-reason')?.value.trim();
+    if (!reason) {
+      showToast('Alasan penolakan wajib diisi.');
       return;
     }
 
@@ -171,6 +324,7 @@
       }
 
       await fetchConfirmations();
+      closeConfirmationDetail();
       showToast('Pekerjaan dikembalikan ke teknisi untuk diperbaiki.');
     } catch (error) {
       window.alert(error.message || 'Gagal menolak bukti pekerjaan.');
@@ -234,23 +388,6 @@
         statusBadge = `<span class="badge badge-dispatched">Dalam Pengerjaan</span>`;
       }
 
-      const approvalButton = item.status === 'ditolak'
-        ? `<span style="font-size: 0.78rem; color: var(--status-danger-text); font-weight: 600;">Penugasan ditolak</span>`
-        : isFinished
-          ? `<span style="font-size: 0.78rem; color: var(--status-success-text); font-weight: 600; display: flex; align-items: center; gap: 4px;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            Divalidasi Admin
-          </span>`
-          : isWaitingApproval
-            ? `<div style="display:flex;gap:6px;">
-                <button class="btn btn-primary btn-sm" onclick="handleApprove(${taskId})">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                  Validasi & Tutup
-                </button>
-                <button class="btn btn-outline btn-sm" onclick="handleRejectCompletion(${taskId})" style="color:#b91c1c;border-color:#fca5a5;">Tolak Bukti</button>
-              </div>`
-            : `<span style="font-size: 0.78rem; color: var(--text-muted);">${item.status === 'ditugaskan' ? 'Menunggu teknisi' : 'Teknisi sedang bekerja'}</span>`;
-
       const logs = item.log_pengerjaans || [];
       const latestLog = logs.length > 0 ? logs[logs.length - 1].catatan_teknisi : (item.catatan_admin || 'Belum ada catatan');
       const urgency = item.urgency || item.pengaduan?.urgency || 'medium';
@@ -262,20 +399,22 @@
       };
       const urgencyKey = Object.hasOwn(urgencyLabels, urgency) ? urgency : 'medium';
       const urgencyBadge = `<span style="display:inline-block;padding:3px 8px;border-radius:999px;font-size:.7rem;font-weight:700;${urgencyColors[urgencyKey]}">${urgencyLabels[urgencyKey]}</span>`;
-      const latestProofLog = logs
-        .filter(log => typeof log.photo_proof === 'string' && log.photo_proof)
-        .sort((left, right) => {
-          const dateDifference =
-            Date.parse(right.created_at || '') - Date.parse(left.created_at || '');
-          return Number.isNaN(dateDifference) || dateDifference === 0
-            ? Number(right.id || 0) - Number(left.id || 0)
-            : dateDifference;
-        })[0];
-      const latestProofUrl = latestProofLog ? proofUrl(latestProofLog.photo_proof) : null;
+      const recentProof = getLatestProofLog(item);
+      const latestProofUrl = recentProof ? proofUrl(recentProof.photo_proof) : null;
+      const reportImageUrl = reportPhotoUrl(item.pengaduan?.file_bukti_url);
       const proofMarkup = latestProofUrl
         ? `<div style="margin-top:8px;font-size:.8rem;">
-            <a href="${escapeHtml(latestProofUrl)}" target="_blank" rel="noopener">Lihat foto bukti terbaru</a>
-            <img src="${escapeHtml(latestProofUrl)}" alt="Foto bukti pekerjaan terbaru" style="display:block;max-width:100%;max-height:240px;object-fit:contain;margin-top:6px;border-radius:8px;">
+            <button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(latestProofUrl)}" data-preview-title="Foto bukti pekerjaan terbaru" style="padding:0;border:0;background:none;cursor:zoom-in;">
+              <img src="${escapeHtml(latestProofUrl)}" alt="Foto bukti pekerjaan terbaru" style="display:block;width:120px;height:90px;object-fit:cover;margin-top:6px;border-radius:8px;">
+            </button>
+          </div>`
+        : '';
+      const reportPhotoMarkup = reportImageUrl
+        ? `<div style="margin-top:8px;font-size:.8rem;">
+            <span style="display:block;font-weight:600;">Foto bukti dari user</span>
+            <button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(reportImageUrl)}" data-preview-title="Foto bukti laporan user" style="padding:0;border:0;background:none;cursor:zoom-in;">
+              <img src="${escapeHtml(reportImageUrl)}" alt="Foto bukti laporan user" style="display:block;width:120px;height:90px;object-fit:cover;margin-top:6px;border-radius:8px;">
+            </button>
           </div>`
         : '';
 
@@ -304,17 +443,27 @@
               <div style="font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--accent-teal); margin-bottom: 2px;">Catatan Terakhir:</div>
               ${escapeHtml(latestLog)}
             </div>
+            ${reportPhotoMarkup}
             ${proofMarkup || '<div style="margin-top:8px;font-size:.8rem;color:var(--text-muted);">Belum ada foto bukti penyelesaian.</div>'}
 
           </div>
 
           <div style="margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 0.72rem; color: var(--text-muted);">Tugas ID: ${escapeHtml(item.id)}</span>
-            <div>${approvalButton}</div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openConfirmationDetail(${taskId})">
+              ${isWaitingApproval ? 'Lihat / Validasi' : 'Lihat Detail'}
+            </button>
           </div>
         </div>
       `;
     }).join('');
+
+    container.querySelectorAll('.confirmation-preview-button').forEach(button => {
+      button.addEventListener('click', () => openConfirmationImage(
+        button.dataset.previewUrl,
+        button.dataset.previewTitle
+      ));
+    });
   }
 
   document.addEventListener('DOMContentLoaded', () => {

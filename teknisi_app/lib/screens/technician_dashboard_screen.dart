@@ -141,6 +141,110 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
     return 'Permintaan gagal. Silakan coba kembali.';
   }
 
+  String? _reportPhotoUrl(String? fileUrl) {
+    if (fileUrl == null || fileUrl.isEmpty) return null;
+    final uri = Uri.tryParse(fileUrl);
+    if (uri == null) return null;
+
+    final segments = List<String>.from(uri.pathSegments);
+    if (segments.isNotEmpty && segments.first == 'storage') {
+      segments.removeAt(0);
+    }
+    if (segments.length < 2 ||
+        segments.first != 'bukti' ||
+        segments.any((segment) =>
+            segment.isEmpty ||
+            segment == '.' ||
+            segment == '..' ||
+            segment.contains('/') ||
+            segment.contains(r'\'))) {
+      return null;
+    }
+
+    final extension = segments.last.split('.').last.toLowerCase();
+    if (!const {'jpg', 'jpeg', 'png'}.contains(extension)) return null;
+    final path = segments.map(Uri.encodeComponent).join('/');
+    return Uri.parse(ApiConfig.baseUrl)
+        .resolve('/api/gambar/$path')
+        .toString();
+  }
+
+  void _showReportPhoto(String imageUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: Stack(
+          children: [
+            InteractiveViewer(
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) {
+                  debugPrint('Error loading report photo: $error');
+                  return const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('Foto laporan tidak dapat dimuat.'),
+                  );
+                },
+              ),
+            ),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: IconButton(
+                tooltip: 'Tutup foto',
+                onPressed: () => Navigator.pop(dialogContext),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _reportPhotoPreview(PenugasanModel task) {
+    final imageUrl = _reportPhotoUrl(task.reportPhotoUrl);
+    if (imageUrl == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Foto Bukti dari Pelapor',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          InkWell(
+            onTap: () => _showReportPhoto(imageUrl),
+            borderRadius: BorderRadius.circular(10),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(
+                imageUrl,
+                width: 112,
+                height: 88,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  debugPrint('Error loading report photo thumbnail: $error');
+                  return Container(
+                    width: 112,
+                    height: 88,
+                    color: AppColors.subtle,
+                    alignment: Alignment.center,
+                    child: const Icon(Icons.broken_image_outlined),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   int get countNew =>
       _tasks.where((t) => t.statusPenugasan == 'ditugaskan').length;
   int get countProcess =>
@@ -289,7 +393,8 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                                     fontStyle: FontStyle.italic,
                                     color: AppColors.secondaryMuted),
                               ),
-                            ]
+                            ],
+                            _reportPhotoPreview(task),
                           ],
                         ),
                       ),
@@ -564,7 +669,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
     );
 
     if (confirmed == true && context.mounted) {
-      AuthService.instance.logout();
+      await AuthService.instance.logout();
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -1360,6 +1465,7 @@ class _TechnicianDashboardScreenState extends State<TechnicianDashboardScreen> {
                 ),
               ],
             ),
+            _reportPhotoPreview(task),
 
             // Admin Disposed Notes
             if (task.catatanAdmin != null && task.catatanAdmin!.isNotEmpty) ...[
