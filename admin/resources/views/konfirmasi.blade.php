@@ -115,21 +115,6 @@
     return `/api/gambar/${segments.map(encodeURIComponent).join('/')}`;
   }
 
-  function reportPhotoUrl(value) {
-    if (typeof value !== 'string') return null;
-    try {
-      const fileUrl = new URL(value, window.location.origin);
-      if (!fileUrl.pathname.startsWith('/storage/bukti/')) return null;
-      const segments = fileUrl.pathname.slice('/storage/'.length).split('/').map(decodeURIComponent);
-      if (segments.length < 2 || segments.some(segment =>
-        !segment || segment === '.' || segment === '..' || /[\/\\]/.test(segment)
-      )) return null;
-      return `/api/gambar/${segments.map(encodeURIComponent).join('/')}`;
-    } catch {
-      return null;
-    }
-  }
-
   function openConfirmationImage(url, title) {
     document.getElementById('confirmation-image-title').textContent = title || 'Pratinjau Foto';
     const image = document.getElementById('confirmation-image-large');
@@ -165,23 +150,14 @@
     const logs = item.log_pengerjaans || [];
     const latestLog = logs.length ? logs[logs.length - 1] : null;
     const latestProof = getLatestProofLog(item);
-    const reportImage = reportPhotoUrl(item.pengaduan?.file_bukti_url);
     const completionImage = latestProof ? proofUrl(latestProof.photo_proof) : null;
     const note = latestLog?.catatan_teknisi || item.catatan_admin || 'Belum ada catatan.';
-    const photoMarkup = [
-      reportImage
-        ? `<button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(reportImage)}" data-preview-title="Foto laporan user" style="padding:0;border:0;background:none;text-align:left;cursor:zoom-in;">
-            <span style="display:block;font-size:.78rem;font-weight:600;margin-bottom:6px;">Foto bukti dari user</span>
-            <img src="${escapeHtml(reportImage)}" alt="Foto bukti laporan user" style="width:160px;height:120px;object-fit:cover;border-radius:8px;">
-          </button>`
-        : '',
-      completionImage
-        ? `<button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(completionImage)}" data-preview-title="Foto bukti penyelesaian teknisi" style="padding:0;border:0;background:none;text-align:left;cursor:zoom-in;">
+    const photoMarkup = completionImage
+      ? `<button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(completionImage)}" data-preview-title="Foto bukti penyelesaian teknisi" style="padding:0;border:0;background:none;text-align:left;cursor:zoom-in;">
             <span style="display:block;font-size:.78rem;font-weight:600;margin-bottom:6px;">Foto bukti penyelesaian teknisi</span>
             <img src="${escapeHtml(completionImage)}" alt="Foto bukti pekerjaan teknisi" style="width:160px;height:120px;object-fit:cover;border-radius:8px;">
           </button>`
-        : '<span style="font-size:.8rem;color:var(--text-muted);">Belum ada foto bukti penyelesaian teknisi.</span>'
-    ].join('');
+      : '<span style="font-size:.8rem;color:var(--text-muted);">Belum ada foto bukti penyelesaian teknisi.</span>';
 
     document.getElementById('confirmation-detail-title').textContent =
       `Tugas-${item.id} · RPT-${item.pengaduan_id}`;
@@ -401,19 +377,10 @@
       const urgencyBadge = `<span style="display:inline-block;padding:3px 8px;border-radius:999px;font-size:.7rem;font-weight:700;${urgencyColors[urgencyKey]}">${urgencyLabels[urgencyKey]}</span>`;
       const recentProof = getLatestProofLog(item);
       const latestProofUrl = recentProof ? proofUrl(recentProof.photo_proof) : null;
-      const reportImageUrl = reportPhotoUrl(item.pengaduan?.file_bukti_url);
       const proofMarkup = latestProofUrl
         ? `<div style="margin-top:8px;font-size:.8rem;">
             <button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(latestProofUrl)}" data-preview-title="Foto bukti pekerjaan terbaru" style="padding:0;border:0;background:none;cursor:zoom-in;">
               <img src="${escapeHtml(latestProofUrl)}" alt="Foto bukti pekerjaan terbaru" style="display:block;width:120px;height:90px;object-fit:cover;margin-top:6px;border-radius:8px;">
-            </button>
-          </div>`
-        : '';
-      const reportPhotoMarkup = reportImageUrl
-        ? `<div style="margin-top:8px;font-size:.8rem;">
-            <span style="display:block;font-weight:600;">Foto bukti dari user</span>
-            <button type="button" class="confirmation-preview-button" data-preview-url="${escapeHtml(reportImageUrl)}" data-preview-title="Foto bukti laporan user" style="padding:0;border:0;background:none;cursor:zoom-in;">
-              <img src="${escapeHtml(reportImageUrl)}" alt="Foto bukti laporan user" style="display:block;width:120px;height:90px;object-fit:cover;margin-top:6px;border-radius:8px;">
             </button>
           </div>`
         : '';
@@ -443,7 +410,6 @@
               <div style="font-size: 0.74rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--accent-teal); margin-bottom: 2px;">Catatan Terakhir:</div>
               ${escapeHtml(latestLog)}
             </div>
-            ${reportPhotoMarkup}
             ${proofMarkup || '<div style="margin-top:8px;font-size:.8rem;color:var(--text-muted);">Belum ada foto bukti penyelesaian.</div>'}
 
           </div>
