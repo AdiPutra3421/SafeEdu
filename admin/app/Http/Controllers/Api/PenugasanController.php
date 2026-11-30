@@ -35,6 +35,7 @@ class PenugasanController extends Controller
         }
 
         $query = Penugasan::with([
+            'teknisi',
             'pengaduan.pelapor', 
             'pengaduan.kategori',
             'pengaduan.fasilitas',

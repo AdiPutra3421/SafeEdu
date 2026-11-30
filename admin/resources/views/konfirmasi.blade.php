@@ -6,7 +6,7 @@
 <header class="topbar">
   <div class="page-title">
     <h2>Pesan Konfirmasi Teknisi</h2>
-    <p>Daftar laporan tindak lanjut, progres penanganan, dan konfirmasi penyelesaian dari tim teknisi lapangan.</p>
+    <p>Daftar laporan tindak lanjut, progres penanganan, dan konfirmasi penyelesaian dari tim teknisi (lapangan dan konseling).</p>
   </div>
   <div class="topbar-actions">
     <button class="btn btn-outline btn-sm" onclick="reloadConfirmations()">
@@ -36,19 +36,39 @@
     </div>
   </div>
 
-  <!-- Filter Sub-nav -->
-  <div class="toolbar-container">
+  <!-- Type & Status Toolbar -->
+  <div class="toolbar-container" style="flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+    <!-- Filter Tabs for Report Types -->
     <div class="filter-group">
-      <button class="filter-btn active" onclick="setConfFilter('all', this)">Semua Pesan</button>
+      <button class="filter-btn active" data-type="all" onclick="setConfTypeFilter('all', this)">Semua Jenis (<span id="count-type-all">0</span>)</button>
+      <button class="filter-btn" data-type="fasilitas" onclick="setConfTypeFilter('fasilitas', this)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="vertical-align: -2px; margin-right: 4px;">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+        </svg>
+        Fasilitas (<span id="count-type-fasilitas">0</span>)
+      </button>
+      <button class="filter-btn" data-type="kode_etik" onclick="setConfTypeFilter('kode_etik', this)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="vertical-align: -2px; margin-right: 4px;">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+        Kode Etik (<span id="count-type-ethics">0</span>)
+      </button>
+    </div>
+
+    <div style="font-size: 0.82rem; color: var(--text-muted); margin-left: auto;">
+      Menampilkan komunikasi sinkronisasi dua arah antara Admin dan Teknisi
+    </div>
+  </div>
+
+  <!-- Status Filter Sub-nav -->
+  <div class="toolbar-container" style="margin-bottom: 20px;">
+    <div class="filter-group">
+      <button class="filter-btn active" onclick="setConfFilter('all', this)">Semua Status</button>
       <button class="filter-btn" onclick="setConfFilter('in_progress', this)">Sedang Dikerjakan</button>
       <button class="filter-btn" onclick="setConfFilter('completed', this)">Pekerjaan Selesai</button>
       <button class="filter-btn" onclick="setConfFilter('rejected', this)">Ditolak</button>
       <button class="filter-btn" onclick="setConfFilter('unverified', this)">Perlu Approval Admin</button>
       <button class="filter-btn" onclick="setConfFilter('unconfirmed', this)">Belum Dikonfirmasi</button>
-    </div>
-
-    <div style="font-size: 0.82rem; color: var(--text-muted);">
-      Menampilkan komunikasi sinkronisasi dua arah antara Admin dan Teknisi
     </div>
   </div>
 
@@ -91,6 +111,7 @@
 @section('scripts')
 <script>
   let currentConfFilter = 'all';
+  let currentConfTypeFilter = 'all';
   let confData = [];
   let selectedConfirmationId = null;
 
@@ -159,15 +180,25 @@
           </button>`
       : '<span style="font-size:.8rem;color:var(--text-muted);">Belum ada foto bukti penyelesaian teknisi.</span>';
 
+    const isEthics = item.pengaduan?.kategori?.jenis && item.pengaduan?.kategori?.jenis !== 'fasilitas';
+    const typeLabel = isEthics ? 'Kode Etik' : 'Fasilitas';
+    const techName = item.teknisi?.nama || (item.teknisi_id == 2 ? 'Bambang Teknisi' : 'Petugas / Teknisi');
+    const isCounseling = ['konseling', 'etik'].includes(item.teknisi?.bidang) || item.teknisi?.role === 'guru_bk' || isEthics;
+    const divisionName = isCounseling ? 'Bimbingan Konseling (Kode Etik)' : 'Divisi Sarpras (Lapangan)';
+
     document.getElementById('confirmation-detail-title').textContent =
-      `Tugas-${item.id} · RPT-${item.pengaduan_id}`;
+      `Tugas-${item.id} · RPT-${item.pengaduan_id} (${typeLabel})`;
     document.getElementById('confirmation-detail-body').innerHTML = `
       <div style="background:var(--bg-subtle);padding:16px;border-radius:var(--radius-md);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:0.78rem;font-weight:700;color:var(--text-muted);">Petugas: <strong style="color:var(--text-main);">${escapeHtml(techName)}</strong> (${divisionName})</span>
+          <span class="badge ${isEthics ? 'badge-ethics' : 'badge-facility'}">${typeLabel}</span>
+        </div>
         <h4 style="font-size:1rem;margin-bottom:6px;">${escapeHtml(item.pengaduan?.judul || '-')}</h4>
         <div style="font-size:.82rem;color:var(--text-muted);margin-bottom:10px;">${escapeHtml(item.pengaduan?.lokasi_kejadian || '-')}</div>
         <p style="font-size:.84rem;white-space:pre-wrap;">${escapeHtml(item.pengaduan?.deskripsi || 'Tidak ada deskripsi.')}</p>
         <div style="border-top:1px solid var(--border-color);margin-top:12px;padding-top:12px;">
-          <strong style="font-size:.78rem;">Catatan teknisi</strong>
+          <strong style="font-size:.78rem;">Catatan Petugas / Teknisi:</strong>
           <p style="font-size:.84rem;white-space:pre-wrap;margin-top:4px;">${escapeHtml(note)}</p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:14px;">${photoMarkup}</div>
@@ -243,7 +274,16 @@
 
   function setConfFilter(filter, elem) {
     currentConfFilter = filter;
-    document.querySelectorAll('.filter-group .filter-btn').forEach(btn => btn.classList.remove('active'));
+    document.querySelectorAll('.filter-group:not([data-type-group]) .filter-btn').forEach(btn => {
+      if (!btn.hasAttribute('data-type')) btn.classList.remove('active');
+    });
+    elem.classList.add('active');
+    renderConfirmations();
+  }
+
+  function setConfTypeFilter(type, elem) {
+    currentConfTypeFilter = type;
+    document.querySelectorAll('.filter-btn[data-type]').forEach(btn => btn.classList.remove('active'));
     elem.classList.add('active');
     renderConfirmations();
   }
@@ -322,12 +362,32 @@
     const finished = confData.filter(c => c.status === 'selesai');
     const pendingCount = inProgress.length + waitingApproval.length;
 
+    // Counts for report types
+    const countAllType = confData.length;
+    const countFasilitas = confData.filter(c => c.pengaduan?.kategori?.jenis === 'fasilitas').length;
+    const countEthics = confData.filter(c => c.pengaduan?.kategori?.jenis && c.pengaduan?.kategori?.jenis !== 'fasilitas').length;
+
+    const elTypeAll = document.getElementById('count-type-all');
+    const elTypeFas = document.getElementById('count-type-fasilitas');
+    const elTypeEth = document.getElementById('count-type-ethics');
+    if (elTypeAll) elTypeAll.textContent = countAllType;
+    if (elTypeFas) elTypeFas.textContent = countFasilitas;
+    if (elTypeEth) elTypeEth.textContent = countEthics;
+
     document.getElementById('sidebar-pending-badge').textContent = pendingCount > 0 ? pendingCount : '';
     document.getElementById('count-total-conf').textContent = confData.length;
     document.getElementById('count-in-progress').textContent = inProgress.length;
     document.getElementById('count-finished').textContent = finished.length;
 
     const filtered = confData.filter(item => {
+      // Filter Jenis Laporan (Fasilitas / Kode Etik)
+      if (currentConfTypeFilter === 'fasilitas') {
+        if (item.pengaduan?.kategori?.jenis !== 'fasilitas') return false;
+      } else if (currentConfTypeFilter === 'kode_etik') {
+        if (item.pengaduan?.kategori?.jenis === 'fasilitas') return false;
+      }
+
+      // Filter Status
       if (currentConfFilter === 'in_progress') {
         return ['diterima'].includes(item.status);
       }
@@ -354,9 +414,15 @@
     container.innerHTML = filtered.map(item => {
       const isFinished = item.status === 'selesai';
       const isWaitingApproval = item.status === 'menunggu_konfirmasi';
-      const techName = item.teknisi_id == 2 ? 'Bambang Teknisi' : 'Teknisi';
+      const techName = item.teknisi?.nama || (item.teknisi_id == 2 ? 'Bambang Teknisi' : 'Petugas / Teknisi');
+      const isCounseling = ['konseling', 'etik'].includes(item.teknisi?.bidang) || item.teknisi?.role === 'guru_bk' || item.pengaduan?.kategori?.jenis !== 'fasilitas';
+      const divisionName = isCounseling ? 'Bimbingan Konseling (Kode Etik)' : 'Divisi Sarpras (Lapangan)';
       const initials = techName.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
       const taskId = Number(item.id);
+      const isEthics = item.pengaduan?.kategori?.jenis && item.pengaduan?.kategori?.jenis !== 'fasilitas';
+      const typeBadge = isEthics
+        ? `<span class="badge" style="background: #fdf2f8; color: #db2777; border: 1px solid #fbcfe8; font-size: 0.68rem; margin-left: 6px;">Kode Etik</span>`
+        : `<span class="badge" style="background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; font-size: 0.68rem; margin-left: 6px;">Fasilitas</span>`;
 
       let statusBadge = '';
       if (isFinished) {
@@ -398,8 +464,8 @@
             <div class="tech-info-chip">
               <div class="tech-avatar">${initials}</div>
               <div class="tech-details">
-                <div class="name">${techName}</div>
-                <div class="division">Divisi Sarpras</div>
+                <div class="name">${escapeHtml(techName)}</div>
+                <div class="division">${divisionName}</div>
               </div>
             </div>
             <div>${statusBadge}</div>
@@ -407,7 +473,10 @@
 
           <div style="border-top: 1px solid var(--border-color); padding-top: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <span style="font-size: 0.75rem; font-weight: 700; color: var(--primary);">TUGAS-${escapeHtml(item.id)} (RPT-${escapeHtml(item.pengaduan_id)})</span>
+              <div>
+                <span style="font-size: 0.75rem; font-weight: 700; color: var(--primary);">TUGAS-${escapeHtml(item.id)} (RPT-${escapeHtml(item.pengaduan_id)})</span>
+                ${typeBadge}
+              </div>
               <span style="font-size: 0.72rem; color: var(--text-light);">${new Date(item.created_at).toLocaleDateString()}</span>
             </div>
             <h4 style="font-size: 0.92rem; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">${escapeHtml(item.pengaduan?.judul || '-')}</h4>
