@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\KontenSekolah;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -13,10 +14,10 @@ class KontenSekolahController extends Controller
 {
     public function index(Request $request)
     {
-        $query = KontenSekolah::query()->latest();
+        $query = KontenSekolah::query()->orderByPublished();
 
         if (! $request->boolean('admin')) {
-            $query->where('aktif', true);
+            $query->published();
         }
 
         if ($request->filled('tipe') && in_array($request->tipe, ['berita', 'panduan'], true)) {
@@ -40,7 +41,7 @@ class KontenSekolahController extends Controller
             $validated['gambar'] = $request->gambar_url;
         }
 
-        $validated['aktif'] = $request->has('aktif') ? $request->boolean('aktif') : true;
+        $validated = array_merge($validated, $this->resolvePublicationAttributes($request));
 
         $konten = KontenSekolah::create($validated);
 
@@ -79,9 +80,7 @@ class KontenSekolahController extends Controller
             $validated['gambar'] = $request->gambar_url;
         }
 
-        if ($request->has('aktif')) {
-            $validated['aktif'] = $request->boolean('aktif');
-        }
+        $validated = array_merge($validated, $this->resolvePublicationAttributes($request, $content));
 
         $content->update($validated);
 
@@ -173,6 +172,8 @@ class KontenSekolahController extends Controller
             };
         }
 
+        $isScheduled = $request->input('publish_mode') === 'terjadwal';
+
         $validator = Validator::make($request->all(), [
             'tipe' => 'required|in:berita,panduan',
             'judul' => $judulRules,
@@ -181,6 +182,12 @@ class KontenSekolahController extends Controller
             'gambar' => 'nullable|file|image|mimes:jpeg,png,jpg,webp|max:2048',
             'gambar_url' => $isBerita ? 'prohibited' : 'nullable|string|max:500',
             'aktif' => 'nullable',
+            'publish_mode' => 'nullable|in:sekarang,terjadwal,draft',
+            'published_at' => $isScheduled ? 'required|date|after:now' : 'nullable|date',
+        ], [
+            'published_at.required' => 'Jadwal publikasi wajib diisi.',
+            'published_at.date' => 'Format tanggal dan waktu publikasi tidak valid.',
+            'published_at.after' => 'Jadwal publikasi harus lebih dari waktu saat ini.',
         ]);
 
         if ($validator->fails()) {
@@ -188,9 +195,58 @@ class KontenSekolahController extends Controller
         }
 
         $validated = $validator->validated();
-        unset($validated['gambar'], $validated['gambar_url']);
+        unset($validated['gambar'], $validated['gambar_url'], $validated['publish_mode'], $validated['published_at']);
 
         return $validated;
+    }
+
+    private function resolvePublicationAttributes(Request $request, ?KontenSekolah $existing = null): array
+    {
+        $mode = $request->input('publish_mode');
+
+        if ($mode === 'terjadwal') {
+            return [
+                'aktif' => true,
+                'published_at' => Carbon::parse($request->input('published_at'))->utc(),
+            ];
+        }
+
+        if ($mode === 'draft') {
+            return [
+                'aktif' => false,
+                'published_at' => null,
+            ];
+        }
+
+        if ($mode === 'sekarang') {
+            $alreadyPublished = $existing
+                && $existing->aktif
+                && (! $existing->published_at || $existing->published_at->lte(now()));
+
+            return [
+                'aktif' => true,
+                'published_at' => $alreadyPublished
+                    ? ($existing->published_at ?? $existing->created_at ?? now())
+                    : now(),
+            ];
+        }
+
+        $aktif = $request->has('aktif')
+            ? $request->boolean('aktif')
+            : ($existing ? $existing->aktif : true);
+
+        if ($request->filled('published_at')) {
+            $publishedAt = Carbon::parse($request->input('published_at'))->utc();
+        } elseif ($aktif && (! $existing || ! $existing->aktif || ! $existing->published_at)) {
+            $publishedAt = now();
+        } else {
+            $publishedAt = $existing?->published_at;
+        }
+
+        return [
+            'aktif' => $aktif,
+            'published_at' => $publishedAt,
+        ];
     }
 
     private function isLikelyRandomText(string $value): bool

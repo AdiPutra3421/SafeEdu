@@ -16,16 +16,16 @@
 <main class="content-body">
   <div class="card">
     <div class="table-responsive">
-      <table class="data-table" style="min-width:1200px;table-layout:fixed;">
+      <table class="data-table" style="min-width:1090px;table-layout:fixed;">
         <thead>
           <tr>
-            <th style="width:90px;white-space:normal;">Gambar</th>
-            <th style="width:120px;white-space:normal;">Jenis</th>
-            <th style="width:230px;white-space:normal;">Judul</th>
-            <th style="width:410px;white-space:normal;">Isi Konten</th>
-            <th style="width:140px;white-space:normal;">Status</th>
-            <th style="width:110px;white-space:normal;">Diubah</th>
-            <th style="width:160px;white-space:normal;">Aksi</th>
+            <th style="width:80px;white-space:normal;">Gambar</th>
+            <th style="width:100px;white-space:normal;">Jenis</th>
+            <th style="width:210px;white-space:normal;">Judul</th>
+            <th style="width:340px;white-space:normal;">Isi Konten</th>
+            <th style="width:130px;white-space:normal;">Status</th>
+            <th style="width:160px;white-space:normal;">Publikasi</th>
+            <th style="width:150px;white-space:normal;">Aksi</th>
           </tr>
         </thead>
         <tbody id="content-table-body"></tbody>
@@ -72,9 +72,21 @@
           <small style="color:var(--text-muted);">Minimal 50 karakter untuk berita. Tulis informasi yang jelas dan mudah dipahami; jangan masukkan kode atau script.</small>
           <small id="content-body-warning" role="status" aria-live="polite" style="display:none;color:#b45309;"></small>
         </div>
-        <label style="display:flex; gap:8px; align-items:center; font-size:.85rem;">
-          <input type="checkbox" id="content-active" checked> Tampilkan di aplikasi user
-        </label>
+        <div class="form-group">
+          <label class="form-label" for="content-publish-mode">Waktu Publikasi *</label>
+          <select id="content-publish-mode" class="form-control" onchange="toggleScheduleInput()">
+            <option value="sekarang">Publikasikan Sekarang</option>
+            <option value="terjadwal">Jadwalkan Publikasi</option>
+            <option value="draft">Simpan sebagai Draft (Disembunyikan)</option>
+          </select>
+          <small style="color:var(--text-muted);">Pilih "Jadwalkan Publikasi" agar konten otomatis terbit sesuai tanggal dan waktu yang ditentukan.</small>
+        </div>
+        <div class="form-group" id="schedule-group" style="display:none;">
+          <label class="form-label" for="content-published-at">Jadwal Publikasi *</label>
+          <input type="datetime-local" id="content-published-at" class="form-control">
+          <small style="color:var(--text-muted);">Konten otomatis tampil di aplikasi user saat waktu publikasi tercapai.</small>
+          <small id="content-schedule-warning" role="status" aria-live="polite" style="display:none;color:#e11d48;"></small>
+        </div>
         <div class="modal-footer" style="margin-top:20px; padding:12px 0 0 0;">
           <button type="button" class="btn btn-outline" onclick="closeContentModal()">Batal</button>
           <button type="submit" class="btn btn-primary" id="save-content-btn">Simpan Konten</button>
@@ -110,6 +122,29 @@
     }
   }
 
+  function getPublishState(item) {
+    if (!item.aktif) {
+      return { key: 'draft', label: 'Draft', badgeClass: 'badge-ethics' };
+    }
+    if (item.published_at && new Date(item.published_at) > new Date()) {
+      return { key: 'terjadwal', label: 'Terjadwal', badgeClass: 'badge-pending' };
+    }
+    return { key: 'publik', label: 'Dipublikasikan', badgeClass: 'badge-resolved' };
+  }
+
+  function formatDateTime(value) {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+    return date.toLocaleString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
   function renderContent() {
     const tbody = document.getElementById('content-table-body');
     if (!contentData.length) {
@@ -123,7 +158,13 @@
       '"': '&quot;',
       "'": '&#39;'
     })[character]);
-    tbody.innerHTML = contentData.map(item => `
+    tbody.innerHTML = contentData.map(item => {
+      const publishState = getPublishState(item);
+      const publishDateText = publishState.key === 'draft'
+        ? '-'
+        : formatDateTime(item.published_at || item.created_at);
+
+      return `
       <tr>
         <td>
           ${item.gambar_url
@@ -134,15 +175,16 @@
         <td><span class="badge ${item.tipe === 'berita' ? 'badge-facility' : 'badge-ethics'}">${item.tipe === 'berita' ? 'Berita' : 'Panduan'}</span></td>
         <td style="font-weight:600;color:var(--text-main);overflow-wrap:anywhere;">${escapeHtml(item.judul)}</td>
         <td style="font-size:.82rem;color:var(--text-muted);min-width:240px;max-width:420px;"><div style="white-space:pre-wrap;max-height:120px;overflow:auto;">${escapeHtml(item.isi)}</div></td>
-        <td><span class="badge ${item.aktif ? 'badge-resolved' : 'badge-ethics'}">${item.aktif ? 'Tampil' : 'Disembunyikan'}</span></td>
-        <td style="font-size:.8rem;color:var(--text-muted)">${new Date(item.updated_at).toLocaleDateString('id-ID')}</td>
+        <td><span class="badge ${publishState.badgeClass}">${publishState.label}</span></td>
+        <td style="font-size:.8rem;color:var(--text-muted);white-space:nowrap;">${escapeHtml(publishDateText)}</td>
         <td style="white-space:nowrap;">
           <div style="display:flex;align-items:center;gap:4px;">
           <button class="btn btn-outline btn-sm" onclick="openContentModal(${item.id})">Edit</button>
           <button class="btn btn-sm" style="color:#e11d48;border-color:#fecdd3;background:#fff1f2" onclick="deleteContent(${item.id})">Hapus</button>
           </div>
         </td>
-      </tr>`).join('');
+      </tr>`;
+    }).join('');
   }
 
   function openContentImagePreview(id) {
@@ -255,20 +297,84 @@
     document.getElementById('remove-gambar').value = '1';
   }
 
+  function toDateTimeLocalValue(dateInput) {
+    const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function toggleScheduleInput() {
+    const mode = document.getElementById('content-publish-mode').value;
+    const scheduleGroup = document.getElementById('schedule-group');
+    const scheduleInput = document.getElementById('content-published-at');
+    const warning = document.getElementById('content-schedule-warning');
+
+    if (mode === 'terjadwal') {
+      scheduleGroup.style.display = 'block';
+      scheduleInput.required = true;
+      scheduleInput.min = toDateTimeLocalValue(new Date());
+    } else {
+      scheduleGroup.style.display = 'none';
+      scheduleInput.required = false;
+      warning.textContent = '';
+      warning.style.display = 'none';
+    }
+  }
+
+  function validateScheduleInput() {
+    const mode = document.getElementById('content-publish-mode').value;
+    const scheduleInput = document.getElementById('content-published-at');
+    const warning = document.getElementById('content-schedule-warning');
+
+    if (mode !== 'terjadwal') {
+      warning.textContent = '';
+      warning.style.display = 'none';
+      return true;
+    }
+
+    if (!scheduleInput.value) {
+      warning.textContent = 'Jadwal publikasi wajib diisi.';
+      warning.style.display = 'block';
+      return false;
+    }
+
+    const scheduledDate = new Date(scheduleInput.value);
+    if (Number.isNaN(scheduledDate.getTime()) || scheduledDate <= new Date()) {
+      warning.textContent = 'Jadwal publikasi harus lebih dari waktu saat ini.';
+      warning.style.display = 'block';
+      return false;
+    }
+
+    warning.textContent = '';
+    warning.style.display = 'none';
+    return true;
+  }
+
   function openContentModal(id = null) {
     document.getElementById('contentForm').reset();
-    document.getElementById('content-active').checked = true;
+    document.getElementById('content-publish-mode').value = 'sekarang';
+    document.getElementById('content-published-at').value = '';
     document.getElementById('remove-gambar').value = '0';
     document.getElementById('content-image').value = '';
 
     if (id) {
       const item = contentData.find(content => content.id === id);
+      const publishState = getPublishState(item);
       document.getElementById('content-modal-title').innerText = 'Edit Konten';
       document.getElementById('content-id').value = item.id;
       document.getElementById('content-type').value = item.tipe;
       document.getElementById('content-title').value = item.judul;
       document.getElementById('content-body').value = item.isi;
-      document.getElementById('content-active').checked = !!item.aktif;
+
+      if (publishState.key === 'draft') {
+        document.getElementById('content-publish-mode').value = 'draft';
+      } else if (publishState.key === 'terjadwal') {
+        document.getElementById('content-publish-mode').value = 'terjadwal';
+        document.getElementById('content-published-at').value = toDateTimeLocalValue(item.published_at);
+      } else {
+        document.getElementById('content-publish-mode').value = 'sekarang';
+      }
 
       if (item.gambar_url) {
         document.getElementById('image-preview-img').src = item.gambar_url;
@@ -281,6 +387,7 @@
       document.getElementById('content-id').value = '';
       document.getElementById('image-preview-wrapper').style.display = 'none';
     }
+    toggleScheduleInput();
     updateContentRequirements();
     updateContentQualityWarnings();
     document.getElementById('contentModal').classList.add('active');
@@ -300,16 +407,27 @@
       return;
     }
 
+    if (!validateScheduleInput()) {
+      document.getElementById('content-published-at').focus();
+      return;
+    }
+
     const id = document.getElementById('content-id').value;
     const submitBtn = document.getElementById('save-content-btn');
     submitBtn.disabled = true;
     submitBtn.innerText = 'Menyimpan...';
 
+    const publishMode = document.getElementById('content-publish-mode').value;
     const formData = new FormData();
     formData.append('tipe', document.getElementById('content-type').value);
     formData.append('judul', document.getElementById('content-title').value);
     formData.append('isi', document.getElementById('content-body').value);
-    formData.append('aktif', document.getElementById('content-active').checked ? '1' : '0');
+    formData.append('publish_mode', publishMode);
+    formData.append('aktif', publishMode === 'draft' ? '0' : '1');
+    if (publishMode === 'terjadwal') {
+      const localSchedule = document.getElementById('content-published-at').value;
+      formData.append('published_at', new Date(localSchedule).toISOString());
+    }
 
     if (document.getElementById('remove-gambar').value === '1') {
       formData.append('remove_gambar', '1');
@@ -329,7 +447,10 @@
       });
       const json = await response.json();
       if (!json.success) {
-        alert('Gagal menyimpan: ' + JSON.stringify(json.errors || json.message));
+        const errorText = json.errors
+          ? Object.values(json.errors).flat().join('\n')
+          : (json.message || 'Terjadi kesalahan validasi.');
+        alert('Gagal menyimpan:\n' + errorText);
         return;
       }
       closeContentModal();
@@ -359,6 +480,7 @@
     this.value = this.value.replace(/[^a-zA-Z0-9\s!():?,.\\/]/g, '');
   });
   document.getElementById('content-type').addEventListener('change', updateContentQualityWarnings);
+  document.getElementById('content-published-at').addEventListener('input', validateScheduleInput);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') closeContentImagePreview();
   });

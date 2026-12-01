@@ -53,12 +53,17 @@ class CampusNews {
   factory CampusNews.fromMap(Map<String, dynamic> map) {
     final tipe = map['tipe']?.toString() ?? 'berita';
     final gambar = map['gambar']?.toString();
+    final rawDate = (map['published_at'] ?? map['created_at'])?.toString() ?? '';
+    final parsedDate = DateTime.tryParse(rawDate)?.toLocal();
+    final formattedDate = parsedDate != null
+        ? parsedDate.toIso8601String().split('T').first
+        : rawDate.split('T').first;
 
     return CampusNews(
       id: '${map['id'] ?? ''}',
       title: map['judul']?.toString() ?? '',
       category: tipe == 'panduan' ? 'Panduan' : 'Berita',
-      date: map['created_at']?.toString().split('T').first ?? '',
+      date: formattedDate,
       readTime: '',
       summary: map['ringkasan']?.toString() ??
           map['isi']?.toString() ?? '',
