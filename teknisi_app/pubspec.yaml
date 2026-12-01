@@ -18,6 +18,14 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.14.1
+
+flutter_launcher_icons:
+  web:
+    generate: true
+    image_path: "assets/icon/teknisi_full.png"
+    background_color: "#0EA5A4"
+    theme_color: "#0EA5A4"
 
 flutter:
   uses-material-design: true

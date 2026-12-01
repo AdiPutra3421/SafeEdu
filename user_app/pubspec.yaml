@@ -19,6 +19,19 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.14.1
+
+flutter_launcher_icons:
+  android: true
+  image_path: "assets/icon/user_full.png"
+  adaptive_icon_background: "#0EA5A4"
+  adaptive_icon_foreground: "assets/icon/user_foreground.png"
+  min_sdk_android: 21
+  web:
+    generate: true
+    image_path: "assets/icon/user_full.png"
+    background_color: "#0EA5A4"
+    theme_color: "#0EA5A4"
 
 flutter:
   uses-material-design: true
